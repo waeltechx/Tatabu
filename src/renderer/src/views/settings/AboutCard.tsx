@@ -41,7 +41,7 @@ export function AboutCard() {
   })()
 
   return (
-    <Card number="06" label={t('settings.about.label')} title={t('settings.about.title')}>
+    <Card label={t('settings.about.label')} title={t('settings.about.title')}>
       <div className="flex items-center justify-between gap-3 rounded-card border-ui border-soft px-2.5 py-2">
         <div>
           <div className="label-mono !text-[10px]">{t('settings.about.version')}</div>

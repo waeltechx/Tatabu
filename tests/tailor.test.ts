@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cleanCv, cvFacts } from '@shared/cv'
 import { atsCvDoc } from '@shared/docs/cv'
-import { applyChoices, checkableItems, cvLabels, describeSource, diffCv, localEnd, resolveCv } from '@shared/tailor'
+import { applyChoices, checkableItems, cvLabels, describeSource, diffCv, localEnd, resolveCv, tailorDepth } from '@shared/tailor'
 import { verifyItems } from '@shared/verify'
 import { buildTailored, TailorOutput, tailorSystem, tailorUser } from '../src/main/ai/tasks/tailor'
 import { EMPTY_JOB } from '@shared/applications'
@@ -59,6 +59,8 @@ const LABELS = {
 }
 
 const OUT: TailorOutput = {
+  analysis: { requirements: [{ requirement: 'Tableau', priority: 'must', evidence: ['e1.b0'] }], angle: '' },
+  sectionOrder: [],
   headline: I('Senior Data Analyst', ['e1.title']),
   summary: I('Data analyst with Tableau dashboards used by 300 store managers.', ['summary', 'e1.b0']),
   experience: [
@@ -240,5 +242,70 @@ describe('lenient answers', () => {
     expect(parsed.missing).toEqual([])
     const { cv } = buildTailored(parsed, MASTER)
     expect(cv.experience[0]!.title.sources).toEqual(['e1.title'])
+  })
+})
+
+describe('a CV aimed at the job', () => {
+  const WITH_CLUB = cleanCv({
+    ...MASTER,
+    other: [
+      {
+        title: 'Volunteering',
+        lines: ['Board Member, Chess Club, Leipzig   10/2016 – 06/2018', 'Ran weekly beginner lessons for 20 students.']
+      }
+    ]
+  })
+  const club = WITH_CLUB.other[0]!.id
+
+  it('brings back a heading line whose dates the model dropped', () => {
+    const out = TailorOutput.parse({
+      headline: I('Data Analyst'),
+      summary: I('Analyst.'),
+      experience: [],
+      skills: [],
+      other: [{ id: club, title: I('Volunteering', [`${club}.title`]), lines: [I('Taught weekly lessons to 20 students as a chess club board member.', [`${club}.l0`, `${club}.l1`])] }]
+    })
+    const lines = buildTailored(out, WITH_CLUB).cv.other[0]!.lines.map((l) => l.text)
+    expect(lines[0]).toContain('10/2016 – 06/2018')
+    expect(lines).toHaveLength(2)
+    // A translated CV keeps the model's line: the original words would be in the wrong language.
+    expect(buildTailored(out, WITH_CLUB, false).cv.other[0]!.lines).toHaveLength(1)
+  })
+
+  it('keeps a reworded description line, and a requirement listed as missing is never "matched"', () => {
+    const out = TailorOutput.parse({
+      analysis: {
+        requirements: [
+          { requirement: 'Python', evidence: ['e1.b1'] },
+          { requirement: 'Knowledge of ADCP measurements', evidence: ['skills.2'] }
+        ]
+      },
+      headline: I('Data Analyst'),
+      summary: I('Analyst.'),
+      experience: [],
+      skills: [],
+      other: [{ id: club, title: I('Volunteering', [`${club}.title`]), lines: [I('Taught weekly beginner lessons to 20 students.', [`${club}.l1`])] }],
+      sectionOrder: ['education', 'nonsense', 'experience'],
+      missing: ['Knowledge of ADCP measurements (only UVP is shown)']
+    })
+    const built = buildTailored(out, WITH_CLUB)
+    expect(built.cv.other[0]!.lines.map((l) => l.text)).toEqual(['Taught weekly beginner lessons to 20 students.'])
+    expect(built.matched.map((m) => m.requirement)).toEqual(['Python'])
+    expect(built.cv.order).toEqual(['education', 'experience'])
+    expect(diffCv(WITH_CLUB, built.cv, true).some((c) => c.id === 'order:sections')).toBe(true)
+  })
+
+  it('measures how far the CV moved, and prints sections in the chosen order', () => {
+    const same = TailorOutput.parse({
+      headline: I('Data Analyst'),
+      summary: I(MASTER.summary, ['summary']),
+      experience: [{ id: 'e1', title: I('Senior Data Analyst', ['e1.title']), bullets: [I(MASTER.experience[0]!.bullets[0]!, ['e1.b0'])] }],
+      skills: []
+    })
+    expect(tailorDepth(MASTER, buildTailored(same, MASTER).cv)).toEqual({ summaryKept: 1, bulletsChanged: 0 })
+    const moved = { ...buildTailored(same, MASTER).cv, order: ['education' as const] }
+    const { cv } = resolveCv(MASTER, moved, cvLabels('en'), 'en')
+    const html = atsCvDoc({ cv, labels: cvLabels('en'), lang: 'en', dir: 'ltr', order: moved.order }).body
+    expect(html.indexOf('>Education<')).toBeLessThan(html.indexOf('>Experience<'))
   })
 })

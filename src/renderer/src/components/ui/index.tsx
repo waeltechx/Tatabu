@@ -1,5 +1,14 @@
 /** Small building blocks in the app's flat, hard-edged style. */
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import {
+  forwardRef,
+  useEffect,
+  useId,
+  useRef,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  type ReactNode
+} from 'react'
 import { cn } from '@/lib/cn'
 
 type ButtonVariant = 'default' | 'primary' | 'ghost' | 'paper'
@@ -52,7 +61,6 @@ export function FieldLabel({ htmlFor, children, className }: { htmlFor?: string;
 }
 
 export function Card({
-  number,
   label,
   title,
   description,
@@ -60,7 +68,6 @@ export function Card({
   className,
   children
 }: {
-  number: string
   label: string
   title: string
   description?: string
@@ -81,7 +88,7 @@ export function Card({
       <div className="mb-0.5 flex items-baseline justify-between gap-3">
         <h2 className="font-head text-[15px] leading-snug font-bold">{title}</h2>
         <span className={cn('label-mono shrink-0', violet && '!text-[#4a4560]')} aria-hidden>
-          {number} / {label}
+          {label}
         </span>
       </div>
       {description && (
@@ -170,5 +177,120 @@ export function Chip({ tone, icon, children }: { tone: keyof typeof chipTones; i
       {icon}
       {children}
     </span>
+  )
+}
+
+export interface TabOption<T extends string> {
+  value: T
+  label: ReactNode
+  disabled?: boolean
+}
+
+/** Tabs that switch what the panel below shows. Arrow keys move between them. */
+export function Tabs<T extends string>({
+  value,
+  options,
+  onChange,
+  label
+}: {
+  value: T
+  options: TabOption<T>[]
+  onChange: (value: T) => void
+  label: string
+}) {
+  const list = useRef<HTMLDivElement>(null)
+  const step = (e: KeyboardEvent<HTMLDivElement>): void => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    const enabled = options.filter((o) => !o.disabled)
+    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+    const by = (e.key === 'ArrowRight') !== rtl ? 1 : -1
+    const next = enabled[(enabled.findIndex((o) => o.value === value) + by + enabled.length) % enabled.length]
+    if (!next) return
+    e.preventDefault()
+    onChange(next.value)
+    list.current?.querySelector<HTMLButtonElement>(`[data-tab="${next.value}"]`)?.focus()
+  }
+  return (
+    <div ref={list} role="tablist" aria-label={label} onKeyDown={step} className="flex flex-wrap items-center gap-1">
+      {options.map((o) => {
+        const on = o.value === value
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="tab"
+            data-tab={o.value}
+            aria-selected={on}
+            tabIndex={on ? 0 : -1}
+            disabled={o.disabled}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              'flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-[12.5px] disabled:cursor-not-allowed disabled:opacity-50',
+              on ? 'bg-ink font-semibold text-surface' : 'cursor-pointer font-medium text-muted hover:text-ink'
+            )}
+          >
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** For the few things that can't be undone: says what is lost, and the button names what it does. */
+export function ConfirmDialog({
+  open,
+  title,
+  body,
+  confirm,
+  cancel,
+  onConfirm,
+  onClose
+}: {
+  open: boolean
+  title: string
+  body: string
+  confirm: string
+  cancel: string
+  onConfirm: () => void
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (open && !el.open) el.showModal()
+    if (!open && el.open) el.close()
+  }, [open])
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={id}
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className="m-auto w-[380px] max-w-[90vw] rounded-card border-ui border-strong bg-surface p-0 text-ink shadow-hard backdrop:bg-black/40"
+    >
+      <div className="p-4">
+        <h2 id={id} className="font-head text-[15px] leading-snug font-bold">
+          {title}
+        </h2>
+        <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">{body}</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button autoFocus onClick={onClose}>
+            {cancel}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              onClose()
+              onConfirm()
+            }}
+          >
+            {confirm}
+          </Button>
+        </div>
+      </div>
+    </dialog>
   )
 }

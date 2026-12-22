@@ -75,6 +75,22 @@ export const EMPTY_LETTER: LetterState = {
 }
 
 /** Things the letter screen offers as enclosures: the application's files and the library. */
+/** One saved letter, as the list shows it. */
+export interface LetterSummary {
+  applicationId: string
+  company: string
+  jobTitle: string
+  /** Document language id. */
+  language: string
+  subject: string
+  words: number
+  updatedAt: string
+  /** The PDF saved from it, if there is one. */
+  file: { id: string; filename: string; missing: boolean } | null
+  /** The letter was changed after its PDF was saved. */
+  pdfOutdated: boolean
+}
+
 export interface EnclosureOption {
   label: string
   from: 'application' | 'library'
@@ -105,6 +121,8 @@ export function sanitizeLetter(text: string, code = 'en'): string {
   if (!arabicScript) s = s.replace(/[‎‏]/g, '')
   s = s.replace(/[*#`•‣⁃◦·▪▫▸]/g, '')
   s = s.replace(/[ \t]+([,.:;?!،؛؟])/g, '$1')
+  // Semicolons read as AI in a letter: split into two sentences.
+  if (!arabicScript) s = s.replace(/;\s+(\p{L})/gu, (_, c: string) => `. ${c.toLocaleUpperCase()}`)
   s = s.replace(/([,،])\s*[,،]+/g, '$1 ')
   s = s.replace(/[,،]\s*\./g, '.')
   return s

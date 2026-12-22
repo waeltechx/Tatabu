@@ -11,8 +11,7 @@
     "reference": "Reference",
     "email": "Email Status",
     "profile": "Profile",
-    "settings": "Settings",
-    "new": "New"
+    "settings": "Settings"
   },
   "privacy": {
     "title": "Yours. Not the cloud.",
@@ -27,42 +26,42 @@
   },
   "pages": {
     "dashboard": {
-      "crumb": "Your job search, in focus",
+      "crumb": "Overview",
       "title": "Dashboard",
-      "sub": "A little structure. A lot of possibility."
+      "sub": "Where your applications stand and what is due next."
     },
     "cvStudio": {
       "crumb": "Document studio / CV",
       "title": "CV Studio",
-      "sub": "Same facts. A sharper fit for every job."
+      "sub": "Tailor your CV to one job, check each change, then save the PDF."
     },
     "coverLetter": {
       "crumb": "Document studio / Cover letter",
       "title": "Cover letter",
-      "sub": "Your experience. Your voice. A stronger introduction."
+      "sub": "Write a letter for a job, check it on the page, then save the PDF."
     },
     "reference": {
       "crumb": "Document studio / References",
       "title": "References",
-      "sub": "Saved once. Ready for every application."
+      "sub": "A page with the people who can vouch for you, for one application."
     },
     "email": {
       "crumb": "Application tools / Email status",
       "title": "Email status",
-      "sub": "From inbox update to your next move."
+      "sub": "Paste a reply from a company to update its application."
     },
     "profile": {
       "crumb": "You / Profile",
       "title": "Profile",
-      "sub": "The details on every document you send."
+      "sub": "Your name, address and signature, as printed on your documents."
     },
     "settings": {
       "crumb": "Preferences / Settings",
       "title": "Settings",
-      "sub": "Your keys. Your language. Your folders."
+      "sub": "AI, languages, references and where your files are kept."
     },
     "applications": {
-      "crumb": "Your job search / Applications",
+      "crumb": "Applications",
       "title": "Applications",
       "sub": "Every posting, its files and where it stands."
     },
@@ -98,13 +97,14 @@
     "retry": "Retry",
     "back": "Back",
     "close": "Close",
-    "optional": "optional"
+    "optional": "optional",
+    "undo": "Undo"
   },
   "settings": {
     "ai": {
       "label": "AI keys",
       "title": "Connect your AI",
-      "desc": "One Groq key runs everything: voice, job analysis, CV and cover letters. Keys stay on this device and are sent only to the provider you pick.",
+      "desc": "Pick who writes your CVs, letters and emails: an API key, or an AI app you already use on this computer. Keys stay on this device.",
       "groqKey": "Groq API key",
       "apiKey": "API key",
       "show": "Show",
@@ -157,7 +157,27 @@
       "visionAuto": "Automatic",
       "visionAutoHint": "Tries your writing model first, then any other key you added.",
       "visionSameKey": "Uses the {{name}} setup above.",
-      "visionGeminiTip": "Gemini reads images well and has a free tier."
+      "visionGeminiTip": "Gemini reads images well and has a free tier.",
+      "writeTitle": "Writing and analysis",
+      "writeDesc": "Reads job ads and writes your CVs, cover letters and emails.",
+      "sourceApi": "API key",
+      "sourceCli": "AI app on this computer",
+      "cliLooking": "Looking for AI apps on this computer…",
+      "cliInstalled": "installed",
+      "cliMissing": "not installed",
+      "cliModelDefault": "The app's default model",
+      "cliModelHint": "Leave empty for the app's own default, or pick one from the list.",
+      "cliModelHintClaude": "sonnet is fast and strong for CVs and letters; opus is the most careful but slower.",
+      "cliModelSaved": "Model saved.",
+      "cliAnswered": "Answered in {{seconds}} s",
+      "cliSignIn": "Sign in once in a terminal, then test again:",
+      "cliNote": "Runs with your own sign-in to that app, so no API key is needed. It only answers: its tools are turned off. Voice still uses Groq, and teaching your CV design uses the image model below.",
+      "cliPick": "Pick an installed app above. To add another one, install it with:",
+      "cliNone": "No AI app was found on this computer. Install one, sign in once in a terminal, then check again:",
+      "cliRecheck": "Check again",
+      "voiceTitle": "Voice dictation",
+      "voiceDesc": "Speak instead of typing, in any language. Uses a free Groq key.",
+      "voiceSameKey": "Uses the Groq key above."
     },
     "refs": {
       "label": "Default references",
@@ -278,7 +298,11 @@
     "DESIGN_ROUNDS": "No rounds left. Save the template or use the ATS template.",
     "NO_APPLICATIONS": "Add an application first, then paste the email.",
     "BACKUP_INVALID": "That file isn't a Tatabu backup, or it's damaged.",
-    "BACKUP_TOO_NEW": "This backup is from a newer version of Tatabu. Update the app first."
+    "BACKUP_TOO_NEW": "This backup is from a newer version of Tatabu. Update the app first.",
+    "AI_CLI_MISSING": "That AI app isn't installed on this computer. Pick another one in Settings.",
+    "AI_CLI_SIGNIN": "The AI app isn't signed in. Open a terminal, sign in once, then try again.",
+    "AI_CLI_FAILED": "The AI app couldn't finish. Try again, or pick another model in Settings.",
+    "UNDO_EXPIRED": "It is too late to undo this. The file is in your system trash."
   },
   "mic": {
     "start": "Dictate",
@@ -480,9 +504,8 @@
     "missing": "missing",
     "open": "Open {{name}}",
     "openShort": "Open",
-    "delete": "Move {{name}} to the trash",
-    "deleteShort": "Move to trash",
-    "trashed": "Moved to the trash.",
+    "delete": "Delete {{name}}",
+    "deleteShort": "Delete",
     "combineTitle": "Combine into one PDF",
     "combineHint": "Tick the files to combine, in the order you want them.",
     "combineOrder": "This is the page order. Move files up or down.",
@@ -492,7 +515,8 @@
     "combined": "PDF created and added to the files.",
     "combinedSkipped": "PDF created. Left out: {{names}}",
     "moveUp": "Move up",
-    "moveDown": "Move down"
+    "moveDown": "Move down",
+    "deleted": "Deleted: {{name}}"
   },
   "docs": {
     "application": "Application",
@@ -508,7 +532,7 @@
     "noAppsSub": "Documents are made for one application at a time, so they land in its folder."
   },
   "refs": {
-    "kicker": "01 / Build your reference sheet",
+    "kicker": "Build your reference sheet",
     "docTitle": "Document title",
     "suggest": "Suggested titles",
     "reference": "Reference {{n}}",
@@ -585,7 +609,6 @@
     "readNow": "Read it now",
     "readAgain": "Read again",
     "newFile": "{{name}} was uploaded but not read yet. Reading it replaces the facts below.",
-    "replaceConfirm": "Read the file again? Your edits below will be replaced by what the AI reads.",
     "save": "Save master CV",
     "saved": "Master CV saved.",
     "basics": "About you",
@@ -622,50 +645,40 @@
     "sourceKicker": "Source of truth",
     "onlySource": "The only source of facts",
     "onlySourceSub": "Tailored CVs and cover letters may reword and reorder these facts, never add new ones. Anything that slips through is flagged.",
-    "checkTitle": "Checked against your file"
+    "checkTitle": "Checked against your file",
+    "replaceTitle": "Replace your master CV?",
+    "replaceBody": "It is read again from the file. Changes you made here by hand are lost.",
+    "replaceYes": "Read and replace",
+    "replaceNo": "Keep mine"
   },
   "letter": {
-    "kicker1": "01 / Set the direction",
-    "kicker2": "02 / Add your perspective",
-    "languages": "Languages",
-    "languagesHint": "Pick more than one to write the letter in each.",
-    "prepare": "Prepare",
-    "preparing": "Preparing…",
     "grounded": "Grounded in your CV",
     "groundedSub": "Every fact comes from your master CV or your answers. Anything else is flagged.",
     "noMaster": "No master CV yet",
     "noMasterSub": "Letters are written only from the facts in your master CV. Add it first.",
     "why": "Why this company?",
-    "whyHint": "Optional · Type or use your voice",
     "whyPlaceholder": "e.g. I want to build tools that remove friction from everyday work.",
-    "questions": "Questions before writing · {{lang}}",
-    "answersHint": "Your answers count as facts the letter may use.",
+    "questions": "Your answers",
+    "answersHint": "Optional. Your answers count as facts the letter may use.",
     "model": "Writing model",
-    "write": "Write cover letter",
+    "write": "Write the letter",
     "writing": "Writing…",
     "written": "Your letter is ready. Read it through before you save it.",
-    "edit": "Edit",
     "preview": "Preview",
     "layout": "Layout",
     "subject": "Subject line",
     "subjectPlaceholder": "e.g. Application for Data Analyst",
     "subjectOptions": "Suggested subjects",
     "recipient": "Recipient address",
-    "editKicker": "Edit your letter",
     "words": "{{count}} words",
-    "bodyPlaceholder": "Prepare, then write your letter, or type it here yourself.",
+    "bodyPlaceholder": "Let AI write it above, or type it here yourself.",
     "enclosures": "Enclosures",
     "addEnclosure": "+ Add enclosure",
-    "savesToApp": "Saves to this application",
     "signature": "Signature included",
     "noSignature": "Signature (draw one in Profile)",
-    "clear": "Clear draft",
-    "clearConfirm": "Clear this letter's text? The subject and recipient stay.",
-    "copyPrompt": "Copy prompt",
-    "promptCopied": "Prompt copied. Paste it into any AI chat.",
+    "copyPrompt": "Use another AI: copy the instructions",
+    "promptCopied": "Instructions copied. Paste them into any AI chat.",
     "savePdf": "Save as PDF",
-    "sampleName": "Your name",
-    "sampleBody": "Dear Hiring Manager,\n\nYour letter appears here once it is written.\n\nKind regards,",
     "layouts": {
       "classic": "Classic",
       "din5008": "DIN 5008",
@@ -679,11 +692,41 @@
     "senderDone": "Your name and address",
     "senderSub": "They are printed at the top of every letter and saved in your profile.",
     "senderAddress": "Postal address",
-    "senderAddressPlaceholder": "Street and number\nPostcode and town"
+    "senderAddressPlaceholder": "Street and number\nPostcode and town",
+    "listTitle": "Your cover letters",
+    "scopeJob": "This job ({{count}})",
+    "scopeAll": "All letters ({{count}})",
+    "scopeLabel": "Which letters to show",
+    "noneSaved": "No letters saved yet.",
+    "state": {
+      "notStarted": "Not started",
+      "draft": "Draft",
+      "written": "Written"
+    },
+    "changedOn": "Changed {{date}}",
+    "noPdf": "No PDF yet",
+    "pdfOutdated": "Text changed since this PDF. Save it again.",
+    "pdfMissing": "The PDF is no longer in the folder",
+    "openLetter": "Open the {{lang}} letter for {{job}}",
+    "openPdfNamed": "Open {{name}}",
+    "deleteNamed": "Delete the {{lang}} letter for {{job}}",
+    "deleted": "Letter deleted: {{name}}",
+    "addLanguage": "Add a letter in another language",
+    "aiTitle": "Write with AI",
+    "aiAgain": "Write it again with AI",
+    "askFirst": "Ask me questions first",
+    "askAgain": "Ask other questions",
+    "asking": "Thinking of questions…",
+    "rewrite": "Write it again",
+    "rewritten": "Your letter was written again.",
+    "textTitle": "Letter text",
+    "body": "Text",
+    "extras": "Enclosures and signature",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "previewEmpty": "Nothing written yet. Your letter shows up here as you go."
   },
   "cvStudio": {
-    "kicker1": "01 / Pick the job",
-    "kicker2": "02 / Choose the look",
     "language": "Language",
     "addLanguage": "Add a document language in Settings",
     "ats": "ATS template",
@@ -700,26 +743,19 @@
     "tailoring": "Tailoring…",
     "tailored": "Your tailored CV is ready. Check what changed before you save it.",
     "tabs": {
-      "preview": "Preview",
       "changes": "What changed",
-      "edit": "Edit"
+      "edit": "Edit text",
+      "setup": "Set up"
     },
     "fromMaster": "Your master CV",
-    "saving": "Saving…",
-    "draftSaved": "✓ Draft saved",
     "previewHint": "This is your master CV. Tailor it to see it shaped for this job.",
     "noChanges": "Nothing changed.",
-    "translatedNote": "This CV is translated from your master CV, so rewording isn't listed and text changes can't be undone here. Edit any line in the Edit tab.",
-    "accept": "Use this change",
-    "reject": "Undo this change",
+    "translatedNote": "This CV is translated from your master CV, so rewording isn't listed and text changes can't be undone here. Edit any line under “Edit text”.",
     "cantUndo": "Can't undo in a translated CV. Edit the line instead.",
     "from": "From your CV: {{src}}",
-    "leftOutOn": "Left out · switch off to put it back",
-    "leftOutOff": "Put back in the CV",
     "missing": "Not in your CV, so not added",
     "missingSub": "The job asks for these. Add them to your master CV only if they're true.",
     "undoAll": "Undo all",
-    "undoConfirm": "Undo every change and your own edits? The CV goes back to your master CV's wording.",
     "openFolder": "Open folder",
     "savePdf": "Save as PDF",
     "src": {
@@ -758,7 +794,7 @@
         "role": "Role moved",
         "education": "Education reordered",
         "entry": "Entries reordered",
-        "section": "Sections reordered"
+        "section": "Suggested section order"
       },
       "reworded": {
         "headline": "Headline reworded",
@@ -785,15 +821,35 @@
     },
     "mineSub": "Your own layout, copied from your PDF.",
     "recheck": "Re-check my design",
-    "teach": "Teach it your design",
-    "unplaced": "Lines left out because your design has no place for them: {{count}}. They were added to your master CV after the design was read, so read the design again."
+    "unplaced": "Lines left out because your design has no place for them: {{count}}. They were added to your master CV after the design was read, so read the design again.",
+    "matched": "Matched to the job",
+    "matchedSub": "What the job asks for, and the part of your CV that shows it. These are what the new wording brings forward.",
+    "tabsLabel": "CV Studio",
+    "lookTitle": "Look",
+    "mineSetup": "Set it up",
+    "legend": "Reworded for this job. The PDF prints without the yellow.",
+    "hoverHint": "Point at a change to see it on the page.",
+    "choice": {
+      "keep": "Keep",
+      "undo": "Undo",
+      "leaveOut": "Leave out",
+      "putBack": "Put back",
+      "move": "Move them",
+      "stay": "Leave as is"
+    },
+    "before": "Before",
+    "now": "Now",
+    "suggested": "Suggested",
+    "undone": "All changes undone.",
+    "retailored": "Your CV was tailored again.",
+    "retailor": "Tailor it again"
   },
   "teach": {
     "st1": "Upload PDF",
     "st2": "We read the design",
     "st3": "Compare · round {{round}} of {{max}}",
     "st4": "Save template",
-    "kicker": "01 / Your designed CV",
+    "kicker": "Your designed CV",
     "uploadTitle": "Upload the PDF of your CV",
     "uploadSub": "Use the CV whose look you like. Its fonts, sizes, colours, spacing and photo are measured from the PDF itself and copied exactly. For every job only the words change; they always come from your master CV.",
     "upload": "Upload PDF",
@@ -832,7 +888,6 @@
     "mine": "My design",
     "recheck": "Re-check",
     "remove": "Remove",
-    "removeConfirm": "Remove your saved design? CVs will use the ATS template.",
     "st3Exact": "Compare",
     "copy": "The copy",
     "exactBadge": "Measured, not guessed",
@@ -846,7 +901,11 @@
     "looseSub": "Some text in this PDF is not in your master CV, so it would stay as it is for every job. Read your CV again to pick it up.",
     "looseAction": "Open the master CV",
     "aiInstead": "Copy looks wrong? Let the AI redraw it instead.",
-    "exactPages": "Pages: {{count}}"
+    "exactPages": "Pages: {{count}}",
+    "removeTitle": "Remove your saved design?",
+    "removeBody": "Your CVs go back to the ATS template. Your PDF stays, so you can teach it again.",
+    "removeYes": "Remove design",
+    "removeNo": "Keep design"
   },
   "email": {
     "kicker1": "01 / Paste the email",

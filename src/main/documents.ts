@@ -1,14 +1,14 @@
 /** Generated documents: saving their state and printing them into the application folder. */
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { DocHtml } from '@shared/docs/common'
 import { docLabels, languageCode } from '@shared/docs/common'
 import { referenceDocFor } from '@shared/docs/reference'
-import type { DocKind, ReferenceState, SavedPdf } from '@shared/documents'
+import { documentFilename, sameFilename, type DocKind, type ReferenceState, type SavedPdf } from '@shared/documents'
 import type { PaperSize, Profile } from '@shared/profile'
 import type { DocLanguage, Referee } from '@shared/settings'
 import { dataFolder, getDb } from './services'
-import { getApplication, getFileRow, insertFileRow } from './repo/applications'
+import { getApplication, getFileRow, insertFileRow, moveFileRow } from './repo/applications'
 import { deleteDocuments, getDocument, saveDocument } from './repo/documents'
 import { getProfile } from './repo/profile'
 import { listReferees } from './repo/referees'
@@ -27,24 +27,10 @@ export function findLanguage(id: string): DocLanguage {
   return all.find((l) => l.id === id) ?? all[0] ?? { id: 'en', name: 'English', dir: 'ltr', builtin: true }
 }
 
-/** "Nordlicht – CV.pdf": safe on Windows and macOS. */
-export function pdfName(...parts: string[]): string {
-  const name = parts
-    .map((p) =>
-      p
-        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-    )
-    .filter(Boolean)
-    .join(' – ')
-    .slice(0, 100)
-  return `${name || 'Document'}.pdf`
-}
-
 /**
  * Writes a PDF into the application folder. Printing the same document again replaces
- * its previous file (unless that file is open elsewhere; then a new copy is written).
+ * its previous file, also when its name changed (unless that file is open elsewhere; then
+ * a new copy is written).
  */
 export function storePdf(
   applicationId: string,
@@ -65,9 +51,19 @@ export function storePdf(
     try {
       const row = getFileRow(db, previous.fileId)
       const path = resolveInside(dataFolder(), row.relPath)
-      if (row.filename === filename && existsSync(path)) {
+      if (existsSync(path) && sameFilename(row.filename, filename)) {
         writeFileSync(path, pdf)
         fileId = row.id
+      } else if (existsSync(path)) {
+        const relPath = writeIntoFolder(dataFolder(), app.folder, filename, pdf)
+        try {
+          rmSync(path)
+          moveFileRow(db, row.id, relPath, basename(relPath))
+          fileId = row.id
+        } catch {
+          // The old file is open: it stays, and the new one gets its own record.
+          fileId = insertFileRow(db, { applicationId, type: kind, relPath, filename: basename(relPath) }).id
+        }
       }
     } catch {
       fileId = null // missing row or the file is locked: write a fresh copy below
@@ -163,7 +159,13 @@ export async function printReference(applicationId: string, state: Partial<Refer
   const doc = buildReferenceDoc(applicationId, saved, profile)
   const pdf = await printDoc(doc)
   const code = languageCode(findLanguage(saved.language))
-  const name = pdfName(docLabels(code).references, profile.fullName)
+  const app = getApplication(getDb(), applicationId)
+  const name = documentFilename({
+    label: docLabels(code).references,
+    person: profile.fullName,
+    company: app.company,
+    jobTitle: app.jobTitle
+  })
   return storePdf(applicationId, 'reference', saved.language, name, pdf, {
     title: saved.title,
     custom: saved.custom,

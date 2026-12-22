@@ -33,6 +33,30 @@ export function listLibrary(db: Db): LibraryItem[] {
   return rows.map((r) => ({ ...r, kind: fileKind(r.filename) }))
 }
 
+/** Deletes the record; `putBack` restores it, with the master CV that was read from it. */
+export function takeLibraryRow(db: Db, id: string): { relPath: string; putBack: () => void } {
+  const row = db.prepare('SELECT id, label, kind, filename, rel_path, date_added FROM library_files WHERE id = ?').get(id) as
+    { id: string; label: string; kind: string; filename: string; rel_path: string; date_added: string } | undefined
+  if (!row) throw new Error('NOT_FOUND')
+  const masters = db.prepare('SELECT id FROM cv_master WHERE source_file_id = ?').all(id) as Array<{ id: string | number }>
+  db.prepare('DELETE FROM library_files WHERE id = ?').run(id)
+  return {
+    relPath: row.rel_path,
+    putBack: () => {
+      db.prepare('INSERT INTO library_files (id, label, kind, filename, rel_path, date_added) VALUES (?, ?, ?, ?, ?, ?)').run(
+        row.id,
+        row.label,
+        row.kind,
+        row.filename,
+        row.rel_path,
+        row.date_added
+      )
+      for (const m of masters)
+        db.prepare('UPDATE cv_master SET source_file_id = ? WHERE id = ? AND source_file_id IS NULL').run(row.id, m.id)
+    }
+  }
+}
+
 export function getLibraryRow(db: Db, id: string): { id: string; filename: string; relPath: string } {
   const row = db.prepare('SELECT id, filename, rel_path AS relPath FROM library_files WHERE id = ?').get(id) as
     { id: string; filename: string; relPath: string } | undefined

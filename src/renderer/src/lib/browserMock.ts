@@ -209,6 +209,23 @@ export function installBrowserMock(): void {
       }
       return view()
     },
+    'ai:clis': async () => {
+      await wait(300)
+      return [
+        { id: 'claude', installed: true, version: '2.1.400', models: ['sonnet', 'opus', 'haiku'] },
+        { id: 'codex', installed: true, version: '0.130.0', models: [] },
+        { id: 'opencode', installed: false, version: '', models: [] },
+        { id: 'antigravity', installed: true, version: '1.4.2', models: [] }
+      ]
+    },
+    'ai:cliModels': async (id) => {
+      await wait(300)
+      return id === 'claude' ? ['sonnet', 'opus', 'haiku'] : id === 'antigravity' ? ['gemini-3.8-flash', 'gemini-4-argon'] : []
+    },
+    'ai:testCli': async () => {
+      await wait(1200)
+      return { ms: 4200, reply: 'ready' }
+    },
     'ai:models': async (provider) => {
       await wait(400)
       if (provider === 'custom') return ai.customBaseUrl ? MOCK_MODELS.custom : []

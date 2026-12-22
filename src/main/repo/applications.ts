@@ -287,6 +287,45 @@ export function deleteFileRow(db: Db, id: string): void {
   db.prepare('DELETE FROM files WHERE id = ?').run(id)
 }
 
+/** Changes where a file's bytes are, keeping the record and everything that points to it. */
+export function moveFileRow(db: Db, id: string, relPath: string, filename: string): void {
+  db.prepare('UPDATE files SET rel_path = ?, filename = ? WHERE id = ?').run(relPath, filename, id)
+}
+
+/** A deleted file record and the documents that pointed to it, so the delete can be undone. */
+export interface TakenFile {
+  row: FileRow
+  documentIds: string[]
+}
+
+export function takeFileRow(db: Db, id: string): TakenFile {
+  const row = getFileRow(db, id)
+  const docs = db.prepare('SELECT id FROM documents WHERE file_id = ?').all(id) as Array<{ id: string }>
+  deleteFileRow(db, id)
+  return { row, documentIds: docs.map((d) => d.id) }
+}
+
+/** Where a taken file is now: its application's folder may have been renamed since. */
+export function takenPath(db: Db, taken: TakenFile): string {
+  const { row } = taken
+  const app = db.prepare('SELECT folder FROM applications WHERE id = ?').get(row.applicationId) as
+    { folder: string } | undefined
+  return app?.folder ? `${app.folder}/${row.relPath.slice(row.relPath.lastIndexOf('/') + 1)}` : row.relPath
+}
+
+export function putBackFileRow(db: Db, taken: TakenFile): void {
+  const { row } = taken
+  db.prepare('INSERT INTO files (id, application_id, type, rel_path, filename, date_added) VALUES (?, ?, ?, ?, ?, ?)').run(
+    row.id,
+    row.applicationId,
+    row.type,
+    takenPath(db, taken),
+    row.filename,
+    row.dateAdded
+  )
+  for (const id of taken.documentIds) db.prepare('UPDATE documents SET file_id = ? WHERE id = ? AND file_id IS NULL').run(row.id, id)
+}
+
 /** After the folder was renamed, file paths inside it move too. */
 export function moveFilePaths(db: Db, applicationId: string, fromFolder: string, toFolder: string): void {
   if (fromFolder === toFolder) return

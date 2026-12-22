@@ -5,7 +5,7 @@ import { cvFacts, cvFactsPrompt, type MasterCv } from '@shared/cv'
 import { atsCvDoc } from '@shared/docs/cv'
 import { myDesignDoc } from '@shared/design'
 import { docLabels, languageCode, type DocHtml } from '@shared/docs/common'
-import type { SavedPdf } from '@shared/documents'
+import { documentFilename, type SavedPdf } from '@shared/documents'
 import type { Profile } from '@shared/profile'
 import {
   applyChoices,
@@ -14,6 +14,7 @@ import {
   diffCv,
   EMPTY_TAILOR,
   resolveCv,
+  tailorDepth,
   type CvTailorState,
   type TailoredCv
 } from '@shared/tailor'
@@ -22,7 +23,7 @@ import { getDb } from './services'
 import { getApplication } from './repo/applications'
 import { getDocument, saveDocument } from './repo/documents'
 import { getProfile } from './repo/profile'
-import { findLanguage, paperSize, pdfName, printDoc, storePdf } from './documents'
+import { findLanguage, paperSize, printDoc, storePdf } from './documents'
 import { fixItem, getMasterCv } from './cv'
 import { savedDesign } from './design'
 import { runJson } from './ai/service'
@@ -62,6 +63,11 @@ export function cleanTailor(input: Partial<CvTailorState>, languageId: string): 
     rejected: strs(x.rejected, 300, 80),
     edits,
     missing: strs(x.missing, 12, 200),
+    matched: (Array.isArray(x.matched) ? x.matched : [])
+      .slice(0, 12)
+      .filter((m): m is { requirement: string; sources: string[] } => !!m && typeof m === 'object')
+      .map((m) => ({ requirement: str(m.requirement, 200), sources: strs(m.sources, 8, 40) }))
+      .filter((m) => m.requirement),
     warnings: Array.isArray(x.warnings) ? (x.warnings as CvTailorState['warnings']).slice(0, 300) : [],
     dismissed: strs(x.dismissed, 300, 300),
     labels: (x.labels && typeof x.labels === 'object' ? x.labels : {}) as CvTailorState['labels'],
@@ -114,6 +120,32 @@ export function saveCvState(applicationId: string, input: Partial<CvTailorState>
   return next
 }
 
+/** Puts back a whole earlier version: undo after the CV was tailored again. */
+export function restoreCvState(applicationId: string, input: Partial<CvTailorState>): CvTailorState {
+  const db = getDb()
+  getApplication(db, applicationId)
+  const state = cleanTailor(input, String(input?.language ?? 'en'))
+  saveDocument(db, { applicationId, kind: 'cv', language: state.language, layout: state.look, data: state })
+  return state
+}
+
+/** What to tell the model when its first version barely moved from the master CV; '' when it's fine. */
+export function shallowFeedback(master: MasterCv, cv: TailoredCv): string {
+  const depth = tailorDepth(master, cv)
+  const notes: string[] = []
+  if (depth.summaryKept > 0.6) {
+    notes.push(
+      `- The summary keeps ${Math.round(depth.summaryKept * 100)}% of the master summary's words. Write a NEW summary aimed at this job's top requirements, in the job's wording.`
+    )
+  }
+  if (depth.bulletsChanged < 0.4) {
+    notes.push(
+      `- Only ${Math.round(depth.bulletsChanged * 100)}% of the bullets were really reworded. Rewrite the relevant bullets so what this job needs comes first, in its terms.`
+    )
+  }
+  return notes.join('\n')
+}
+
 export async function tailorCv(
   applicationId: string,
   input: Partial<CvTailorState>,
@@ -125,34 +157,50 @@ export async function tailorCv(
   const state = cleanTailor(input, String(input?.language ?? 'en'))
   const lang = langInfo(state.language)
   const cvLang = master.language || 'en'
-  const result = await runJson(
-    {
-      system: tailorSystem(lang.code, lang.name),
-      user: tailorUser({
-        job: app,
-        facts: cvFactsPrompt(master),
-        cvLanguage: cvLang,
-        code: lang.code,
-        name: lang.name,
-        highlight: state.highlight
-      }),
-      schema: TailorOutput,
-      schemaName: 'tailored_cv',
-      temperature: 0.35,
-      maxTokens: 7000,
-      timeoutMs: 180_000
-    },
-    override
-  )
-  const built = buildTailored(result.data, master)
+  const ask = async (feedback?: string) => {
+    const result = await runJson(
+      {
+        system: tailorSystem(lang.code, lang.name),
+        user: tailorUser({
+          job: app,
+          facts: cvFactsPrompt(master),
+          cvLanguage: cvLang,
+          code: lang.code,
+          name: lang.name,
+          highlight: state.highlight,
+          feedback
+        }),
+        schema: TailorOutput,
+        schemaName: 'tailored_cv',
+        temperature: 0.5,
+        maxTokens: 9000,
+        timeoutMs: 180_000
+      },
+      override
+    )
+    return buildTailored(result.data, master, cvLang === lang.code)
+  }
+  let built = await ask()
+  // Same language only: a translation changes every word anyway.
+  const feedback = cvLang === lang.code ? shallowFeedback(master, built.cv) : ''
+  if (feedback) {
+    try {
+      built = await ask(feedback)
+    } catch {
+      // The first version still stands; a failed second try shouldn't lose it.
+    }
+  }
+  const changes = diffCv(master, built.cv, cvLang === lang.code)
   const next: CvTailorState = {
     ...state,
     tailored: built.cv,
-    changes: diffCv(master, built.cv, cvLang === lang.code),
-    rejected: [],
+    changes,
+    // A new section order is offered, not imposed: the user switches it on.
+    rejected: changes.some((c) => c.id === 'order:sections') ? ['order:sections'] : [],
     edits: {},
     dismissed: [],
     missing: built.missing,
+    matched: built.matched,
     labels: built.labels,
     sourceLanguage: cvLang,
     generatedAt: new Date().toISOString()
@@ -233,7 +281,7 @@ export function buildCvDoc(state: CvTailorState, master: MasterCv, profile: Prof
   if (design) {
     return myDesignDoc({ design, master, tailored: cv, resolved, labels, lang: lang.code, dir: lang.dir, paper: paperSize() })
   }
-  return atsCvDoc({ cv: resolved, profile, labels, lang: lang.code, dir: lang.dir, paper: paperSize(), marks })
+  return atsCvDoc({ cv: resolved, profile, labels, lang: lang.code, dir: lang.dir, paper: paperSize(), marks, order: cv?.order })
 }
 
 export async function printCv(applicationId: string, input: Partial<CvTailorState>): Promise<SavedPdf> {
@@ -244,6 +292,13 @@ export async function printCv(applicationId: string, input: Partial<CvTailorStat
   const pdf = await printDoc(buildCvDoc(state, master, profile))
   const lang = langInfo(state.language)
   const known = ['en', 'ar', 'de'].includes(lang.code)
-  const name = pdfName(docLabels(lang.code).cv, master.name || profile.fullName, known ? '' : lang.name)
+  const app = getApplication(getDb(), applicationId)
+  const name = documentFilename({
+    label: docLabels(lang.code).cv,
+    person: master.name || profile.fullName,
+    company: app.company,
+    jobTitle: app.jobTitle,
+    language: known ? '' : lang.name
+  })
   return storePdf(applicationId, 'cv', state.language, name, pdf, state, state.look)
 }

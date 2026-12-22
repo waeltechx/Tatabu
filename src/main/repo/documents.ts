@@ -80,6 +80,38 @@ export function saveDocument<T>(
   return getDocument<T>(db, doc.applicationId, doc.kind, doc.language) as DocRow<T>
 }
 
+/** Saved documents of a kind, last changed first: of one application, or of all. */
+export function listDocuments<T>(db: Db, kind: DocKind, applicationId?: string): DocRow<T>[] {
+  const rows = (applicationId
+    ? db
+        .prepare('SELECT * FROM documents WHERE kind = ? AND application_id = ? ORDER BY updated_at DESC')
+        .all(kind, applicationId)
+    : db.prepare('SELECT * FROM documents WHERE kind = ? ORDER BY updated_at DESC').all(kind)) as unknown as Raw[]
+  return rows.map((r) => parse<T>(r))
+}
+
+/** Deletes one saved document and returns a function that puts it back exactly as it was. */
+export function takeDocument(db: Db, applicationId: string, kind: DocKind, language: string): () => void {
+  const where = 'application_id = ? AND kind = ? AND language = ?'
+  const rows = db.prepare(`SELECT * FROM documents WHERE ${where}`).all(applicationId, kind, language) as unknown as Array<
+    Raw & { created_at: string }
+  >
+  const clear = (): void => {
+    db.prepare(`DELETE FROM documents WHERE ${where}`).run(applicationId, kind, language)
+  }
+  clear()
+  return () => {
+    // A new one may have been started since: the one being put back wins.
+    clear()
+    for (const r of rows) {
+      const file = r.file_id && db.prepare('SELECT id FROM files WHERE id = ?').get(r.file_id) ? r.file_id : null
+      db.prepare(
+        'INSERT INTO documents (id, application_id, kind, language, layout, data, file_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(r.id, r.application_id, r.kind, r.language, r.layout, r.data, file, r.created_at, r.updated_at)
+    }
+  }
+}
+
 export function deleteDocuments(db: Db, applicationId: string, kind: DocKind): void {
   db.prepare('DELETE FROM documents WHERE application_id = ? AND kind = ?').run(applicationId, kind)
 }

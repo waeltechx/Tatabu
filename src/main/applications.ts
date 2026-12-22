@@ -26,7 +26,6 @@ import { dataFolder, getDb } from './services'
 import { getAiSettings } from './repo/settings'
 import {
   deleteApplication,
-  deleteFileRow,
   duplicateRows,
   getApplication,
   getFileRow,
@@ -34,7 +33,10 @@ import {
   insertFileRow,
   listFileRows,
   moveFilePaths,
+  putBackFileRow,
   setFileType,
+  takeFileRow,
+  takenPath,
   updateApplication,
   type FileRow
 } from './repo/applications'
@@ -48,7 +50,7 @@ import {
 } from './storage/dataFolder'
 import { findDuplicates } from './duplicates'
 import { combineFiles } from './pdf/combine'
-import { runJson, textTarget } from './ai/service'
+import { runJson, writerLabel } from './ai/service'
 import { JOB_SYSTEM, JobExtraction, jobUserPrompt, toJobFields } from './ai/tasks/job'
 
 // --- picked files ------------------------------------------------------------
@@ -80,7 +82,7 @@ function fileType(type: unknown): FileType {
 
 export async function extractJob(text: string, link: string, override?: ProviderId): Promise<ExtractResult> {
   if (!text.trim()) throw new Error('TEXT_EMPTY')
-  const target = textTarget(override)
+  const writer = writerLabel(override)
   const started = Date.now()
   const result = await runJson(
     { system: JOB_SYSTEM, user: jobUserPrompt(text, link), schema: JobExtraction, schemaName: 'job_extraction' },
@@ -88,8 +90,8 @@ export async function extractJob(text: string, link: string, override?: Provider
   )
   return {
     fields: toJobFields(result.data),
-    provider: providerName(target.provider, getAiSettings(getDb())),
-    model: target.model,
+    provider: writer.provider,
+    model: writer.model,
     seconds: Math.round((Date.now() - started) / 100) / 10
   }
 }
@@ -206,12 +208,18 @@ export function changeFileType(fileId: string, type: FileType): AppFile[] {
   return listFiles(row.applicationId)
 }
 
-/** Forgets the file and returns its path, so the caller can move it to the trash. */
-export function removeFile(fileId: string): { files: AppFile[]; path: string | null } {
-  const row = getFileRow(getDb(), fileId)
-  deleteFileRow(getDb(), fileId)
-  const path = resolveInside(dataFolder(), row.relPath)
-  return { files: listFiles(row.applicationId), path: existsSync(path) ? path : null }
+/** Forgets the file. `path` finds it when it is time to move it to the trash; `restore` takes the delete back. */
+export function removeFile(fileId: string): { files: AppFile[]; path: () => string | null; restore: () => void } {
+  const db = getDb()
+  const taken = takeFileRow(db, fileId)
+  return {
+    files: listFiles(taken.row.applicationId),
+    path: () => {
+      const path = resolveInside(dataFolder(), takenPath(db, taken))
+      return existsSync(path) ? path : null
+    },
+    restore: () => putBackFileRow(db, taken)
+  }
 }
 
 export function filePath(fileId: string): string {

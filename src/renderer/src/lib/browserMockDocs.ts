@@ -4,6 +4,7 @@ import type { LibraryItem } from '@shared/applications'
 import type { ReferenceState } from '@shared/documents'
 import { EMPTY_PROFILE, type Profile } from '@shared/profile'
 import type { Referee } from '@shared/settings'
+import { holdMock } from './browserMockStore'
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -50,7 +51,11 @@ export function createDocMocks(ctx: { referees: () => Referee[]; apps: Handlers 
       return library
     },
     'library:rename': (id, label) => (library = library.map((l) => (l.id === id ? { ...l, label } : l))),
-    'library:remove': (id) => (library = library.filter((l) => l.id !== id)),
+    'library:remove': (id) => {
+      const before = library
+      library = library.filter((l) => l.id !== id)
+      return { items: library, undo: holdMock(() => (library = before)) }
+    },
     'library:open': () => undefined,
     'refs:get': (id) => refs.get(id) ?? { title: '', language: 'en', custom: false, referees: ctx.referees() },
     'refs:save': (id, state) => {

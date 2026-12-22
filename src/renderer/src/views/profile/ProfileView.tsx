@@ -10,6 +10,7 @@ import type { LibraryItem } from '@shared/applications'
 import { invoke, useErrorToast } from '@/lib/api'
 import { appKeys, formatSize, useLibrary } from '@/lib/apps'
 import { docKeys, kindLabel, useProfile } from '@/lib/docs'
+import { useDeletedToast } from '@/lib/undo'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button, FieldLabel, TextInput } from '@/components/ui'
 import { SignaturePad } from '@/components/docs/SignaturePad'
@@ -43,6 +44,7 @@ function LibraryRow({ item }: { item: LibraryItem }) {
   const onError = useErrorToast()
   const [editing, setEditing] = useState(false)
   const [label, setLabel] = useState(item.label)
+  const deletedToast = useDeletedToast()
   const set = (items: LibraryItem[]): void => void client.setQueryData(appKeys.library, items)
 
   return (
@@ -99,9 +101,11 @@ function LibraryRow({ item }: { item: LibraryItem }) {
         type="button"
         onClick={() =>
           invoke('library:remove', item.id)
-            .then((items) => {
+            .then(({ items, undo }) => {
               set(items)
-              toast.success(t('files.trashed'))
+              deletedToast(t('files.deleted', { name: item.label || item.filename }), undo, () => {
+                void client.invalidateQueries({ queryKey: appKeys.library })
+              })
             })
             .catch(onError)
         }

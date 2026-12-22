@@ -436,7 +436,6 @@ export function ApplicationsView() {
     <>
       <PageHeader
         page="applications"
-        back="/"
         actions={
           <Button variant="primary" onClick={() => navigate('/applications/new')}>
             <Plus />

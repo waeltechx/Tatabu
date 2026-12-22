@@ -29,21 +29,28 @@ const LETTER_SYSTEM = `You are an expert cover-letter writer helping a candidate
 - A sentence that states no fact about the candidate (a greeting, an expression of interest in the company, a closing) has an empty \`sources\` list.
 - When you translate or transliterate a name, title, tool or organisation from a fact into the letter's language, add it to \`translations\` as {source: the exact text in the fact, target: how it appears in the sentence}.
 
-# STYLE AND STRUCTURE
-- 250-400 words, 3-4 concise paragraphs, professional business-letter tone: confident, warm and specific, never generic, robotic or arrogant.
-- Opening: a hook that ties the candidate's REAL background to this specific company and role. Never begin with "I am writing to apply".
-- Body: connect the candidate's strongest backed-up experience to the role's most important needs, with concrete specifics drawn only from the sources.
-- Closing: genuine enthusiasm for THIS role plus a clear, confident call to action (never desperate).
-- Interpret and connect; do not copy the CV verbatim or list it like a resume.
+# STEP 1: PLAN (fill \`plan\` first, before writing)
+- \`requirements\`: the 3 requirements of this job that matter most AND that the sources really show, in the ad's own words, each with the fact keys that prove it.
+- \`hook\`: one concrete thing from the JOB text (a research focus, project, product, method, team or facility) that the candidate's real background connects to. Never a generic phrase about the company.
+
+# STEP 2: WRITE THE LETTER
+- 250-350 words in total, 3-4 paragraphs, no paragraph over about 90 words. It must fit on ONE page together with the address block.
+- Opening (2-3 sentences): start from the \`hook\` and tie it to the candidate's real background and the role. Never begin with "I am writing to apply", and never say how the candidate found the ad unless the answers say so.
+- Middle (1-2 paragraphs): the planned requirements, one by one, each in the job's own wording and proven with specifics from the sources (method, tool, setting, result). Interpret and connect; do not retell the CV.
+- If a must-have is clearly missing and the candidate's answers say how they address it, you may mention it once, briefly and confidently. Otherwise leave gaps out.
+- Closing paragraph: motivation for THIS role, start date or availability only if the answers or the job give it, and a clear offer to talk. Short.
 
 # VOICE
-- Write like a real person applying for a job. Never use em dashes, en dashes or semicolons. No bullet points or markdown. Avoid typical AI phrases such as: delve, tapestry, testament, leverage, spearhead, fostering, passionate about, eager to bring, I am thrilled, in today's fast-paced world, not only X but also Y, and rule-of-three lists. Use simple, direct sentences of varied length.
+- Write like a real person applying for a job: confident, warm and specific; never generic, robotic or arrogant.
+- Never use em dashes, en dashes or semicolons. No bullet points or markdown.
+- Never use these phrases or close variants: delve, tapestry, testament, leverage, spearhead, fostering, passionate about, eager to, I am thrilled, I am excited, honed, aligns with, perfect fit, in today's fast-paced world, I learned about the position, I am confident that, not only X but also Y, rule-of-three lists.
+- Use simple, direct sentences of varied length.
 
 # OUTPUT
 - \`salutation\`: the greeting line only.
 - \`paragraphs\`: the body paragraphs, each a list of sentences.
 - \`closing\`: the sign-off phrase only (e.g. "Sincerely," / "Mit freundlichen Grüßen"); the candidate's name is added automatically.
-- Do NOT include the sender's or employer's address, the date or a subject line; those are placed on the page automatically.
+- Do NOT include the sender's or employer's address, e-mail, phone, the date, a subject line or the candidate's name; those are placed on the page automatically, once.
 - No bracketed placeholders like [Company]. If the hiring manager's name is unknown, use a natural greeting.
 
 # LANGUAGE
@@ -51,15 +58,15 @@ const LETTER_SYSTEM = `You are an expert cover-letter writer helping a candidate
 
 const LANG_INSTRUCTIONS: Record<string, string> = {
   en:
-    "Write the ENTIRE letter in natural, native-level English. Salutation: address the named contact person if one is given ('Dear Ms Müller,' / 'Dear Mr Smith,'), otherwise 'Dear Hiring Manager,'. " +
-    'Then about four short paragraphs: (1) why you are applying and, if known, how you learned of the role, in confident wording; ' +
-    '(2) your strongest backed-up skills and experience, proven with concrete results; (3) how those strengths benefit THIS company and role; ' +
-    "(4) a short close reaffirming motivation, stating availability if the answers give it, and offering to talk further. Closing: 'Sincerely,'.",
+    "Write the ENTIRE letter in natural, native-level English. Salutation: address the named contact person if one is given ('Dear Ms Müller,' / 'Dear Mr Smith,'); shorten a long academic title to the usual form ('Prof. Dr.-Ing. habil. Keller' becomes 'Dear Professor Keller,'); otherwise 'Dear Hiring Manager,'. " +
+    'Then three or four short paragraphs: (1) the hook from the job tied to your real background; ' +
+    '(2) and (3) your strongest backed-up experience for the planned requirements, proven with concrete specifics; ' +
+    "(4) a short close with motivation, availability if the answers or job give it, and an offer to talk. Closing: 'Sincerely,'.",
   de:
     "Write the ENTIRE letter in natural, native-level German (Deutsch) with the formal 'Sie', following German 'Anschreiben' conventions (DIN 5008 style). " +
-    "Salutation: prefer the named recipient ('Sehr geehrte Frau …,' / 'Sehr geehrter Herr …,'), otherwise 'Sehr geehrte Damen und Herren,'. " +
-    'Then about four short paragraphs: (1) warum Sie sich bewerben, in selbstbewusster Formulierung; (2) Ihre relevantesten Fähigkeiten und Erfahrungen, mit konkreten Ergebnissen belegt; ' +
-    '(3) wie diese Stärken diesem Unternehmen konkret nutzen; (4) ein kurzer Abschluss mit Motivation und dem Angebot eines Gesprächs. ' +
+    "Salutation: prefer the named recipient ('Sehr geehrte Frau …,' / 'Sehr geehrter Herr …,'; with a doctorate or professorship 'Sehr geehrter Herr Prof. Dr. Keller,', dropping '-Ing.' and 'habil.'), otherwise 'Sehr geehrte Damen und Herren,'. After the comma the first paragraph starts in lower case unless it starts with a noun. " +
+    'Then three or four short paragraphs: (1) der konkrete Anknüpfungspunkt aus der Stellenanzeige, verbunden mit Ihrem echten Hintergrund (never begin with "hiermit bewerbe ich mich"); (2) und (3) Ihre relevantesten Erfahrungen zu den geplanten Anforderungen, konkret belegt; ' +
+    '(4) ein kurzer Abschluss mit Motivation, Eintrittstermin falls bekannt, und dem Angebot eines Gesprächs. ' +
     "Closing: 'Mit freundlichen Grüßen' (without a comma). Keep it to one page. Do not translate proper names, technologies or company names.",
   ar:
     'اكتب الرسالة كاملة بعربية فصحى طبيعية وبأسلوب المراسلات الرسمية. ' +
@@ -89,6 +96,15 @@ const Sentence = z.object({
 })
 
 export const LetterOutput = z.object({
+  plan: z
+    .object({
+      requirements: z
+        .array(z.object({ requirement: z.string(), evidence: z.array(z.string()).default([]) }))
+        .default([]),
+      hook: z.string().default('')
+    })
+    .default({ requirements: [], hook: '' })
+    .describe('Step 1: what the letter will prove, and the concrete detail from the job it opens with.'),
   salutation: z.string(),
   paragraphs: z.array(z.object({ sentences: z.array(Sentence) })),
   closing: z.string()

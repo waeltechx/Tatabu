@@ -1,5 +1,5 @@
 /** AI types and rules shared by the main process and the renderer. */
-import type { AiSettings, KeyStatus, SecretName } from './settings'
+import { CLI_NAMES, type AiSettings, type KeyStatus, type SecretName } from './settings'
 
 /** Every AI provider has exactly one key, so the key names double as provider ids. */
 export type ProviderId = SecretName
@@ -63,6 +63,24 @@ export function visionOrder(view: KeyView): ProviderId[] {
 
 /** The provider offered as "Try with …" after a failure, if it has a key. */
 export function otherTextProvider(view: KeyView): ProviderId | null {
+  // With an AI app writing, the API provider is the fallback (then the other one).
+  if (view.ai.cliEngine) {
+    const api = textProvider(view)
+    if (providerReady(view, api)) return api
+    const second: ProviderId = view.ai.useAltText ? 'groq' : view.ai.altProvider
+    return providerReady(view, second) ? second : null
+  }
   const other: ProviderId = view.ai.useAltText ? 'groq' : view.ai.altProvider
   return providerReady(view, other) ? other : null
+}
+
+/** Who writes, for labels such as "Written with …": the AI app or the API provider, and its model. */
+export function textWriter(view: KeyView & { checks?: Partial<Record<SecretName, ProviderCheck>> }): {
+  name: string
+  model: string
+} {
+  if (view.ai.cliEngine) return { name: CLI_NAMES[view.ai.cliEngine], model: view.ai.cliModels[view.ai.cliEngine] ?? '' }
+  const provider = textProvider(view)
+  const model = provider === 'custom' ? view.ai.customModel : provider !== 'groq' ? view.ai.altModel : ''
+  return { name: providerName(provider, view.ai), model: model || view.checks?.[provider]?.model || '' }
 }

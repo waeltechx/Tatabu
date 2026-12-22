@@ -4,7 +4,7 @@ import { ArrowRight, Check, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { clsx } from 'clsx'
 import { cn } from '@/lib/cn'
-import { providerName, textProvider, type ProviderId } from '@shared/ai'
+import { textWriter, type ProviderId } from '@shared/ai'
 import { STATUSES, type Status } from '@shared/applications'
 import { confidenceLevel, type EmailAnalysis } from '@shared/email'
 import { invoke, useAiErrorToast, useErrorToast, useSettings } from '@/lib/api'
@@ -55,7 +55,7 @@ export function EmailView() {
 
   const list = apps ?? []
   const chosen = list.find((a) => a.id === appId)
-  const provider = settings ? textProvider(settings) : 'groq'
+  const writer = settings ? textWriter(settings).name : 'Groq'
 
   const analyze = async (override?: ProviderId): Promise<void> => {
     if (!text.trim() || busy) return
@@ -132,7 +132,7 @@ export function EmailView() {
             {!busy && <ArrowRight className="rtl:rotate-180" />}
           </Button>
           <div className="mt-1.5 text-[11.5px] text-muted">
-            {t('email.modelLine', { provider: providerName(provider, settings?.ai) })}
+            {t('email.modelLine', { provider: writer })}
           </div>
         </Panel>
 

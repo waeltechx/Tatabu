@@ -18,7 +18,7 @@ import {
 import { invoke, useAiErrorToast, useErrorToast } from '@/lib/api'
 import { docKeys } from '@/lib/docs'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Button, FieldLabel, TextInput } from '@/components/ui'
+import { Button, ConfirmDialog, FieldLabel, TextInput } from '@/components/ui'
 import { FactWarnings, problemNotes, showField, type WarningGroup } from '@/components/docs/FactWarnings'
 
 const areaClass =
@@ -160,6 +160,7 @@ export function MasterCvView() {
   const { data: state } = useQuery({ queryKey: docKeys.master, queryFn: () => invoke('cv:get'), staleTime: 0 })
   const [form, setForm] = useState<MasterCv>(EMPTY_CV)
   const [fixing, setFixing] = useState<string | null>(null)
+  const [replacing, setReplacing] = useState(false)
 
   useEffect(() => {
     if (state?.cv) setForm(state.cv)
@@ -271,6 +272,15 @@ export function MasterCvView() {
   return (
     <>
       <PageHeader page="master" back="/profile" actions={saveButton} />
+      <ConfirmDialog
+        open={replacing}
+        title={t('master.replaceTitle')}
+        body={t('master.replaceBody')}
+        confirm={t('master.replaceYes')}
+        cancel={t('master.replaceNo')}
+        onClose={() => setReplacing(false)}
+        onConfirm={() => read.mutate(undefined)}
+      />
       {state.unread && state.source && (
         <div className="mb-3 flex items-center gap-2.5 rounded-card border-ui border-paper-ink bg-yellow px-3 py-1.5 text-[12.5px] text-paper-ink">
           <FileText size={15} className="shrink-0" />
@@ -278,7 +288,7 @@ export function MasterCvView() {
           <Button
             size="sm"
             variant="paper"
-            onClick={() => window.confirm(t('master.replaceConfirm')) && read.mutate(undefined)}
+            onClick={() => setReplacing(true)}
           >
             <Sparkles />
             {t('master.readNow')}
@@ -698,7 +708,7 @@ export function MasterCvView() {
                 <Button
                   size="sm"
                   variant="paper"
-                  onClick={() => window.confirm(t('master.replaceConfirm')) && read.mutate(undefined)}
+                  onClick={() => setReplacing(true)}
                 >
                   <RefreshCw />
                   {t('master.readAgain')}

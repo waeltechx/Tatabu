@@ -263,3 +263,35 @@ export async function chatJson<T>(
   if (second.ok) return { data: second.data, mode, repaired: true }
   throw new AiError('AI_INVALID_OUTPUT', second.issues.slice(0, 240))
 }
+
+// --- the same tasks through a plain prompt (the AI apps on this computer) ----------------
+
+/** A whole task as one prompt: the instructions, then the material. */
+export function singlePrompt(system: string, user: string): string {
+  return `# INSTRUCTIONS\n${system}\n\n# TASK\n${user}`
+}
+
+/**
+ * A reply that must match `schema`, from something that only takes a prompt and returns
+ * text (`ask`). Same contract as `chatJson`: validated, with one repair turn.
+ */
+export async function promptJson<T>(
+  ask: (prompt: string) => Promise<string>,
+  req: { system: string; user: string; schema: z.ZodType<T> }
+): Promise<JsonResult<T>> {
+  const schema = JSON.stringify(jsonSchemaFor(req.schema))
+  const prompt =
+    singlePrompt(req.system, req.user) +
+    '\n\n# OUTPUT FORMAT\nReturn ONLY a single JSON object that conforms to this JSON Schema. ' +
+    `No prose before or after it, no markdown, no code fences.\n${schema}`
+  const raw = await ask(prompt)
+  const first = validate(req.schema, raw)
+  if (first.ok) return { data: first.data, mode: 'prompt', repaired: false }
+  const again = await ask(
+    `${prompt}\n\n# YOUR PREVIOUS REPLY\n${raw.slice(0, 20_000)}\n\n# WHAT WAS WRONG\n${first.issues}\n\n` +
+      'Reply again with only the corrected JSON object.'
+  )
+  const second = validate(req.schema, again)
+  if (second.ok) return { data: second.data, mode: 'prompt', repaired: true }
+  throw new AiError('AI_INVALID_OUTPUT', second.issues.slice(0, 240))
+}

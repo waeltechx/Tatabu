@@ -75,6 +75,7 @@ describe('letter text', () => {
 
   it('assembles the letter and flags a planted claim, with text Show me can find', () => {
     const out: LetterOutput = {
+      plan: { requirements: [], hook: '' },
       salutation: 'Dear Ms Weber,',
       paragraphs: [
         { sentences: [sentence('I would love to bring my analytics work to Nordlicht Analytics.')] },
@@ -101,6 +102,7 @@ describe('letter text', () => {
 
   it('accepts a faithful Arabic letter that keeps tool names in Latin', () => {
     const out: LetterOutput = {
+      plan: { requirements: [], hook: '' },
       salutation: 'السيدة آنا فيبر المحترمة،',
       paragraphs: [
         {
@@ -170,7 +172,7 @@ describe('letter page', () => {
       expect(doc.body).toContain('class="name">Omar Haddad')
     }
     expect(letterDoc({ ...base, layout: 'din5008', lang: 'de', dir: 'ltr' }).body).toContain('13.11.2026')
-    expect(letterDoc({ ...base, layout: 'din5008', lang: 'de', dir: 'ltr' }).body).toContain('<b>Anlagen</b>')
+    expect(letterDoc({ ...base, layout: 'din5008', lang: 'de', dir: 'ltr' }).body).toContain('<b>Anlagen:</b>')
     expect(letterDoc({ ...base, layout: 'block', lang: 'en', dir: 'ltr' }).body).toContain('Re: Application for Lead Analyst')
     expect(letterDoc({ ...base, layout: 'classic', lang: 'en', dir: 'ltr' }).body).toContain(
       '<bdi>Berlin</bdi>, 13 November 2026'
@@ -183,7 +185,7 @@ describe('letter page', () => {
       const doc = letterDoc({ ...base, subject: 'طلب توظيف', body: 'تحية طيبة وبعد،\n\nنص.', layout, lang: 'ar', dir: 'rtl' })
       expect(doc.dir).toBe('rtl')
       expect(doc.body).toContain('الموضوع: طلب توظيف')
-      expect(doc.body).toContain('المرفقات: CV، Diploma')
+      expect(doc.body).toContain('<b>المرفقات:</b> CV، Diploma')
     }
     expect(letterDoc({ ...base, layout: 'ar-formal', lang: 'ar', dir: 'rtl' }).body).toContain('التاريخ:')
   })
@@ -197,5 +199,24 @@ describe('letter page', () => {
     // Only a town and a country (what a CV usually gives): the town.
     expect(placeFrom('Munich, Germany')).toBe('Munich')
     expect(placeFrom('500 Main St\nAustin, TX 78701')).toBe('Austin')
+    // Everything on one line, as people often type it: never the street.
+    expect(placeFrom('maiglöckchenstraße 6, 80939, München, Deutschland')).toBe('München')
+    expect(placeFrom('Weserstraße 21, 12047 Berlin, Germany')).toBe('Berlin')
+    expect(placeFrom('Hauptstr. 5, Munich, Germany')).toBe('Munich')
+  })
+
+  it('shows the sender address once and keeps the closing with the signature', () => {
+    const doc = letterDoc({
+      ...base,
+      profile: { ...base.profile, address: 'maiglöckchenstraße 6, 80939, München, Deutschland' },
+      body: 'Dear Professor Keller,\n\nA paragraph.\n\nSincerely,\nOmar Haddad',
+      layout: 'din5008',
+      lang: 'en',
+      dir: 'ltr'
+    })
+    expect(doc.body.split('maiglöckchenstraße 6').length - 1).toBe(1)
+    expect(doc.body.split(base.profile.email).length - 1).toBe(1)
+    expect(doc.body).toContain('<bdi>München</bdi>,')
+    expect(doc.body).toMatch(/<div class="signoff"><p class="closing">Sincerely,<\/p>(<img[^>]*>)?<div class="name">Omar Haddad<\/div><\/div>/)
   })
 })

@@ -60,18 +60,22 @@ export function DocPreview({
     const screenCss = doc.css.replace(/@page\s*\{[^}]*\}/g, '')
     root.innerHTML = `<style>
       :host { all: initial; display: block; }
-      mark.tatabu-hl { background: #ffe45b; color: inherit; outline: 2px solid #ffe45b; border-radius: 2px; }
-      ${screenCss.replace(/\bhtml\s*,\s*body\b|\bbody\b/g, '.page')}
+      mark.tatabu-hl, .tatabu-hl { background: #ffe45b; color: inherit; outline: 2px solid #ffe45b; border-radius: 2px; }
+      ${screenCss.replace(/\bhtml\s*,\s*body\b|(?<![.\w-])body\b/g, '.page')}
       /* After the document's own rules, which reset body padding. */
       .page { background: #fff; color: #1d2433; width: ${size.w}mm; min-height: ${size.h}mm; padding: ${pageMargin(doc.css)}; box-sizing: border-box; }
     </style><div class="page" dir="${doc.dir}" lang="${doc.lang}">${doc.body}</div>`
     setContentH(el.offsetHeight)
+  }, [doc, size.w, size.h])
 
-    if (highlight && highlight.trim()) {
-      const page = root.querySelector('.page')
-      if (page) markText(page, highlight.trim())
-      root.querySelector('mark.tatabu-hl')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    }
+  // Marking is separate from drawing the page, so moving over a list of changes doesn't redraw it.
+  useEffect(() => {
+    const page = host.current?.shadowRoot?.querySelector('.page')
+    if (!page) return
+    clearMarks(page)
+    if (!highlight?.trim()) return
+    const mark = markText(page, highlight.trim())
+    if (mark && frame.current) scrollInside(frame.current, mark)
   }, [doc, size.w, size.h, highlight])
 
   return (
@@ -89,8 +93,32 @@ export function DocPreview({
   )
 }
 
-/** Wraps the first occurrence of `needle` (case-insensitive, whitespace-tolerant) in a <mark>. */
-function markText(root: Element, needle: string): void {
+function clearMarks(root: Element): void {
+  root.querySelectorAll('mark.tatabu-hl').forEach((m) => {
+    const parent = m.parentNode
+    m.replaceWith(...m.childNodes)
+    parent?.normalize()
+  })
+  root.querySelectorAll('.tatabu-hl').forEach((el) => el.classList.remove('tatabu-hl'))
+}
+
+/** Brings the mark into view inside the preview's own scroller; the app's page stays where it is. */
+function scrollInside(frame: Element, mark: Element): void {
+  let box = frame.parentElement
+  while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+  if (!box || box === document.documentElement || box === document.body) return
+  const b = box.getBoundingClientRect()
+  const m = mark.getBoundingClientRect()
+  if (m.top >= b.top + 8 && m.bottom <= b.bottom - 8) return
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  box.scrollTo({ top: box.scrollTop + m.top - b.top - (b.height - m.height) / 2, behavior: calm ? 'auto' : 'smooth' })
+}
+
+/**
+ * Marks the first occurrence of `needle` (case-insensitive, whitespace-tolerant): the words
+ * themselves, or the line that holds them when they run over several pieces of text.
+ */
+function markText(root: Element, needle: string): Element | null {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const target = needle.replace(/\s+/g, ' ').toLocaleLowerCase()
   const probe = target.slice(0, 60)
@@ -104,12 +132,18 @@ function markText(root: Element, needle: string): void {
       range.setEnd(node, Math.min(i + target.length, node.textContent!.length))
       const mark = document.createElement('mark')
       mark.className = 'tatabu-hl'
-      try {
-        range.surroundContents(mark)
-      } catch {
-        /* spans several elements: skip highlighting */
-      }
-      return
+      range.surroundContents(mark)
+      return mark
     }
   }
+  let line: Element | null = null
+  for (const el of root.querySelectorAll('*')) {
+    // Document order: the last match is the innermost element that holds the text.
+    if ((el.textContent ?? '').replace(/\s+/g, ' ').toLocaleLowerCase().includes(probe)) line = el
+    else if (line && !line.contains(el)) break
+  }
+  // Text spread over several lines has no one place to mark.
+  if (!line || (line.textContent ?? '').length > target.length * 1.5 + 40) return null
+  line.classList.add('tatabu-hl')
+  return line
 }

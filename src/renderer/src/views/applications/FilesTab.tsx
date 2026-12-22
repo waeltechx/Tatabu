@@ -20,6 +20,8 @@ import { clsx } from 'clsx'
 import { FILE_TYPES, type AppFile, type Application, type FileType } from '@shared/applications'
 import { invoke, useErrorToast } from '@/lib/api'
 import { appKeys, formatSize, useFiles, useFileWrite, useLibrary } from '@/lib/apps'
+import { docKeys } from '@/lib/docs'
+import { useDeletedToast } from '@/lib/undo'
 import { Button, TextInput } from '@/components/ui'
 
 function guessType(name: string): FileType {
@@ -124,7 +126,22 @@ export function FilesTab({ app }: { app: Application }) {
   useEffect(() => setSelected((s) => s.filter((id) => files.some((f) => f.id === id))), [files])
 
   const setType = useFileWrite(app.id, (id: string, type: FileType) => invoke('files:setType', id, type))
-  const remove = useFileWrite(app.id, (id: string) => invoke('files:delete', id))
+  const deletedToast = useDeletedToast()
+  const setFiles = (list: AppFile[]): void => void client.setQueryData(appKeys.files(app.id), list)
+  // A saved letter or CV PDF is also shown on the document screens.
+  const refreshLetters = (): void => void client.invalidateQueries({ queryKey: docKeys.letters })
+  function remove(f: AppFile): void {
+    invoke('files:delete', f.id)
+      .then(({ files: list, undo }) => {
+        setFiles(list)
+        refreshLetters()
+        deletedToast(t('files.deleted', { name: f.filename }), undo, () => {
+          void client.invalidateQueries({ queryKey: appKeys.files(app.id) })
+          refreshLetters()
+        })
+      })
+      .catch(onError)
+  }
 
   const order = useMemo(
     () => selected.map((id) => files.find((f) => f.id === id)).filter((f): f is AppFile => !!f),
@@ -273,7 +290,7 @@ export function FilesTab({ app }: { app: Application }) {
             </button>
             <button
               type="button"
-              onClick={() => remove.mutate([f.id], { onSuccess: () => toast.success(t('files.trashed')) })}
+              onClick={() => remove(f)}
               aria-label={t('files.delete', { name: f.filename })}
               title={t('files.deleteShort')}
               className="flex size-7 cursor-pointer items-center justify-center rounded text-muted hover:bg-field hover:text-ink"

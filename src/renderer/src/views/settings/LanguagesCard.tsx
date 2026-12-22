@@ -24,7 +24,6 @@ export function LanguagesCard() {
 
   return (
     <Card
-      number="04"
       label={t('settings.langs.label')}
       title={t('settings.langs.title')}
       description={t('settings.langs.desc')}

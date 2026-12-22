@@ -1,7 +1,10 @@
 import type { Db } from '../db/open'
 import {
   ALT_PROVIDERS,
+  CLI_ENGINES,
   VISION_PROVIDERS,
+  cleanCliModel,
+  type CliEngine,
   DEFAULT_AI_SETTINGS,
   SECRET_NAMES,
   normalizeBaseUrl,
@@ -30,7 +33,15 @@ export function setSetting(db: Db, key: string, value: unknown): void {
 
 export function getAiSettings(db: Db): AiSettings {
   const raw = getSetting<Partial<AiSettings>>(db, 'ai', {})
+  const models: AiSettings['cliModels'] = {}
+  const rawModels = raw.cliModels && typeof raw.cliModels === 'object' ? (raw.cliModels as Record<string, unknown>) : {}
+  for (const id of CLI_ENGINES) {
+    const m = rawModels[id]
+    if (typeof m === 'string' && cleanCliModel(m)) models[id] = cleanCliModel(m)
+  }
   return {
+    cliEngine: CLI_ENGINES.includes(raw.cliEngine as never) ? (raw.cliEngine as CliEngine) : '',
+    cliModels: models,
     useAltText: raw.useAltText === true,
     altProvider: ALT_PROVIDERS.includes(raw.altProvider as never) ? raw.altProvider! : DEFAULT_AI_SETTINGS.altProvider,
     altModel: typeof raw.altModel === 'string' ? raw.altModel : '',
@@ -47,6 +58,8 @@ export function updateAiSettings(db: Db, patch: Partial<AiSettings>): AiSettings
   const next = { ...getAiSettings(db), ...patch }
   if (!ALT_PROVIDERS.includes(next.altProvider)) next.altProvider = DEFAULT_AI_SETTINGS.altProvider
   if (!VISION_PROVIDERS.includes(next.visionProvider)) next.visionProvider = DEFAULT_AI_SETTINGS.visionProvider
+  if (next.cliEngine && !CLI_ENGINES.includes(next.cliEngine)) next.cliEngine = ''
+  if (patch.cliModels) next.cliModels = { ...getAiSettings(db).cliModels, ...patch.cliModels }
   // A model belongs to one provider; switching provider clears it.
   if (patch.altProvider && patch.altProvider !== getAiSettings(db).altProvider && patch.altModel === undefined) {
     next.altModel = ''

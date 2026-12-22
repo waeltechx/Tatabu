@@ -24,8 +24,8 @@ const queryClient = new QueryClient({
 function ThemedToaster() {
   const { resolvedTheme, prefs } = usePrefs()
   const rtl = prefs.language === 'ar'
-  // Away from the sidebar, which sits on the right in Arabic.
-  return <Toaster theme={resolvedTheme} dir={rtl ? 'rtl' : 'ltr'} position={rtl ? 'bottom-left' : 'bottom-right'} />
+  // At the top, where there is only the page title: at the bottom they covered the Save buttons.
+  return <Toaster theme={resolvedTheme} dir={rtl ? 'rtl' : 'ltr'} position="top-center" offset={12} />
 }
 
 /** Sends a first-time user to the welcome screen until they finish it. */

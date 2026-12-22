@@ -18,7 +18,6 @@ export function ReferencesCard() {
 
   return (
     <Card
-      number="02"
       label={t('settings.refs.label')}
       title={t('settings.refs.title')}
       description={t('settings.refs.desc')}

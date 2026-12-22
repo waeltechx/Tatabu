@@ -299,7 +299,7 @@ const ARABIC = tailored({
 
 /** Which demo application gets which tailored CV, by document language. */
 const TAILORED: Record<string, TailoredCv> = {
-  'app_demo0:en': FRONTEND,
+  'app_demo0:en': { ...FRONTEND, order: ['skills', 'experience', 'projects', 'education', 'languages', 'certificates'] },
   'app_demo1:en': PRODUCT,
   'app_demo5:ar': ARABIC
 }
@@ -308,11 +308,14 @@ export function demoTailor(applicationId: string, language: string): CvTailorSta
   const cv = TAILORED[`${applicationId}:${language}`]
   if (!cv) return null
   const same = language === DEMO_MASTER.language
+  const changes = diffCv(DEMO_MASTER, cv, same)
   return {
     ...EMPTY_TAILOR,
     language,
     tailored: cv,
-    changes: diffCv(DEMO_MASTER, cv, same),
+    changes,
+    // As in the app: a new section order is a suggestion until the user switches it on.
+    rejected: changes.some((c) => c.id === 'order:sections') ? ['order:sections'] : [],
     missing: applicationId === 'app_demo0' ? ['Vue.js'] : [],
     sourceLanguage: DEMO_MASTER.language,
     generatedAt: new Date().toISOString()

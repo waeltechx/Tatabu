@@ -12,6 +12,7 @@ import {
   type PickedFile,
   type Status
 } from '@shared/applications'
+import { holdMock, mockFile, mockFiles, undoMock } from './browserMockStore'
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -31,6 +32,7 @@ type AppChannel =
   | 'files:attachLibrary'
   | 'files:setType'
   | 'files:delete'
+  | 'undo:delete'
   | 'files:open'
   | 'files:combine'
   | 'library:list'
@@ -51,7 +53,7 @@ export function createAppMocks(ctx: AppMockContext): {
   [C in AppChannel]: (...args: IpcArgs<C>) => IpcResult<C> | Promise<IpcResult<C>>
 } {
   let apps: Application[] = new URLSearchParams(location.search).has('demo') ? demoApps() : []
-  const files = new Map<string, AppFile[]>()
+  const files = mockFiles
   const picked = new Map<string, PickedFile>()
 
   const findApp = (id: string): Application => {
@@ -59,16 +61,6 @@ export function createAppMocks(ctx: AppMockContext): {
     if (!app) throw new Error('NOT_FOUND')
     return app
   }
-  const mockFile = (applicationId: string, filename: string, type: FileType, size = 120_000): AppFile => ({
-    id: `file_${Math.random().toString(36).slice(2, 10)}`,
-    applicationId,
-    type,
-    filename,
-    kind: fileKind(filename),
-    size,
-    missing: false,
-    dateAdded: new Date().toISOString()
-  })
   const ownerOf = (fileId: string): string | undefined =>
     [...files.entries()].find(([, list]) => list.some((f) => f.id === fileId))?.[0]
 
@@ -198,13 +190,15 @@ export function createAppMocks(ctx: AppMockContext): {
     },
     'files:delete': (fileId) => {
       const owner = ownerOf(fileId)
-      if (!owner) return []
+      if (!owner) throw new Error('NOT_FOUND')
+      const before = files.get(owner) ?? []
       files.set(
         owner,
-        (files.get(owner) ?? []).filter((f) => f.id !== fileId)
+        before.filter((f) => f.id !== fileId)
       )
-      return files.get(owner) ?? []
+      return { files: files.get(owner) ?? [], undo: holdMock(() => files.set(owner, before)) }
     },
+    'undo:delete': undoMock,
     'files:open': () => undefined,
     'files:combine': async (id, ids, filename) => {
       await wait(500)

@@ -24,7 +24,7 @@ import { docKeys, useProfile } from '@/lib/docs'
 import { extractPdfLayout } from '@/lib/pdfLayout'
 import { cropImage, renderPdfPages } from '@/lib/pdfPages'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Button } from '@/components/ui'
+import { Button, ConfirmDialog } from '@/components/ui'
 import { MicButton } from '@/components/MicButton'
 import { DocPreview } from '@/components/docs/DocPreview'
 
@@ -106,6 +106,7 @@ export function TeachDesignView() {
   const [phase, setPhase] = useState<Phase>('')
   const [feedback, setFeedback] = useState('')
   const [noVision, setNoVision] = useState(false)
+  const [removing, setRemoving] = useState(false)
   /** The file of this visit, kept so "let the AI redraw it" needs no second upload. */
   const lastSource = useRef<DesignSource | null>(null)
 
@@ -273,13 +274,20 @@ export function TeachDesignView() {
             )}
           </section>
 
+          <ConfirmDialog
+            open={removing}
+            title={t('teach.removeTitle')}
+            body={t('teach.removeBody')}
+            confirm={t('teach.removeYes')}
+            cancel={t('teach.removeNo')}
+            onClose={() => setRemoving(false)}
+            onConfirm={() => void invoke('design:remove').then(set).catch(onError)}
+          />
           {saved && (
             <SavedCard
               saved={saved}
               onRecheck={() => invoke('design:recheck').then(set).catch(onError)}
-              onRemove={() => {
-                if (window.confirm(t('teach.removeConfirm'))) invoke('design:remove').then(set).catch(onError)
-              }}
+              onRemove={() => setRemoving(true)}
             />
           )}
         </div>

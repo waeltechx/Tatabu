@@ -6,21 +6,34 @@
 import { z } from 'zod'
 import type { JobFields } from '@shared/applications'
 import { cvFacts, type MasterCv } from '@shared/cv'
-import type { TailoredCv, TItem, CvLabels } from '@shared/tailor'
+import type { CvSectionKey, TailoredCv, TailorMatch, TItem, CvLabels } from '@shared/tailor'
 import { languageLabel } from './letter'
 
-export const TAILOR_SYSTEM = `You tailor a candidate's CV to one specific job. You return the CV the candidate should send, built ONLY from the facts in their master CV.
+export const TAILOR_SYSTEM = `You tailor a candidate's CV to one specific job. You return the CV the candidate should send for THIS job, built ONLY from the facts in their master CV.
 
-# WHAT YOU MAY DO
-- Select the facts that matter most for this job and leave out what doesn't help.
-- Reorder roles' bullets, skills and sections so the most relevant come first.
-- Shorten and reword bullets so they are sharper and use the job's wording WHERE the fact really supports it.
-- Rewrite the headline and the summary (2-4 sentences) from facts that are in the master CV.
-- Translate everything into the target language when it differs from the CV's language.
+A tailored CV is not the master CV with small edits. A recruiter who reads only the headline, the summary and the first bullet of each role must see at once that this candidate fits THIS job. Light synonym swaps are a failure.
 
-# WHAT YOU MAY NEVER DO (this is the top rule)
+# STEP 1: ANALYSE THE JOB (fill \`analysis\` first, before writing anything)
+- \`requirements\`: the 6-10 things that matter most for this job, in the ad's OWN words (keep its exact terms, tools and acronyms), must-haves first.
+- For each one, \`evidence\`: the keys of the facts that show it (direct or partial). An empty list means the facts do not show it: then it also goes to \`missing\`, and it may appear NOWHERE in the CV.
+- \`angle\`: one sentence on how to position this candidate for this job (which strengths lead).
+
+# STEP 2: WRITE THE CV FOR THIS JOB
+- HEADLINE: aim it at this job. The candidate's real title or degree, then the 2-3 areas of this job the facts really show, in the job's words. Never take the job's title as the candidate's own title unless a fact gives it.
+- SUMMARY: write it NEW from the facts; do not reuse the master summary's sentences. 3-4 sentences:
+  1. Who the candidate is, framed for this role (field, level or degree, and the role's main domain where the facts support it).
+  2-3. The 2-3 top requirements that have evidence, named in the job's own wording, each with concrete proof from the facts (method, tool, setting or result).
+  4. (optional) What the candidate brings to this team or role, from the facts.
+- BULLETS: rewrite every bullet you keep so the part that matters for this job comes first and uses the job's terminology wherever the fact supports it. Drop label prefixes such as "Methods:" or "Results:". Put the most relevant bullet of each role first. If a role has a fact that matches a must-have, it must be visible in that role's first two bullets.
+- OTHER SECTIONS (volunteering, projects, education details): reword their DESCRIPTION lines to bring out what this job asks for (for example teaching, leadership, lab work, a method) when the facts support it. A line that names a role, an organisation, a place or dates is a heading line: return it with every name, place and date it has, and never merge it with another line. Return one line for each line you keep.
+- SKILLS: the job-relevant skills first, written as in the facts; when the list is long, leave out the ones that do nothing for this job.
+- ROLES: keep reverse-chronological order unless an older role is clearly the stronger match.
+- \`sectionOrder\`: the order of the sections after the summary, most relevant first. Example: for a recent graduate applying to a research or academic post, education usually comes before experience; projects come early when they carry the match.
+- COVERAGE: every requirement that has evidence must appear, in the job's wording, somewhere in the headline, the summary, a bullet or the skills.
+
+# WHAT YOU MAY NEVER DO (this rule beats every other rule)
 - Never add an employer, job title, date, number, percentage, skill, tool, degree, certificate, language, project or achievement that is not in the master CV facts.
-- The job description says what the EMPLOYER wants. It is NOT information about the candidate. If the job asks for something the facts don't show, do NOT add it: list it under \`missing\` instead.
+- The job description says what the EMPLOYER wants. It is NOT information about the candidate. Using the job's WORDING for something a fact shows is required; claiming something no fact shows is forbidden (list it under \`missing\` instead).
 - Never make a number bigger, never turn "helped" into "led", never merge two facts into a claim neither one makes.
 - Keep job titles truthful: you may translate a title, never upgrade it.
 - The "highlight" note from the candidate only says what to emphasise. It is not a source of facts.
@@ -35,8 +48,8 @@ export const TAILOR_SYSTEM = `You tailor a candidate's CV to one specific job. Y
 # STYLE
 - Bullets: start with a strong verb, one line or two at most, concrete results kept exactly as stated in the facts.
 - At most about 6 bullets for the most relevant role, fewer for older or less relevant ones.
-- No em dashes, no first person ("I"), no clichés (results-driven, passionate, synergy, dynamic, leverage, spearhead).
-- Skills: the job-relevant ones from the facts first, written as in the facts (or translated). Keep tools and technologies in their original spelling.
+- No em dashes, no first person ("I"), no clichés (results-driven, passionate, synergy, dynamic, leverage, spearhead). Plain hyphens only.
+- Keep tools and technologies in their original spelling.
 
 # LANGUAGE
 {language_instructions}`
@@ -64,7 +77,24 @@ const Item = z.object({
     .describe('Names or terms translated from a fact: {source: text in the fact, target: text here}.')
 })
 
+export const SECTION_KEYS = ['experience', 'education', 'skills', 'languages', 'certificates', 'projects', 'other'] as const
+
 export const TailorOutput = z.object({
+  analysis: z
+    .object({
+      requirements: z
+        .array(
+          z.object({
+            requirement: z.string().describe("The requirement in the job ad's own words."),
+            priority: z.enum(['must', 'nice']).catch('must'),
+            evidence: z.array(z.string()).default([]).describe('Keys of the facts that show it; empty if none do.')
+          })
+        )
+        .default([]),
+      angle: z.string().default('')
+    })
+    .default({ requirements: [], angle: '' })
+    .describe('Step 1: the job analysed, before the CV is written.'),
   headline: Item,
   summary: Item,
   experience: z.array(z.object({ id: z.string(), title: Item, bullets: z.array(Item) })),
@@ -74,6 +104,10 @@ export const TailorOutput = z.object({
   certificates: z.array(z.object({ id: z.string(), name: Item, detail: Item.optional() })).default([]),
   projects: z.array(z.object({ id: z.string(), name: Item, detail: Item.optional() })).default([]),
   other: z.array(z.object({ id: z.string(), title: Item, lines: z.array(Item).default([]) })).default([]),
+  sectionOrder: z
+    .array(z.string())
+    .default([])
+    .describe(`Sections after the summary, most relevant first. Any of: ${SECTION_KEYS.join(', ')}.`),
   missing: z
     .array(z.string())
     .default([])
@@ -103,6 +137,8 @@ export function tailorUser(input: {
   code: string
   name: string
   highlight: string
+  /** Set on the second try: what was too shallow about the first one. */
+  feedback?: string
 }): string {
   const { job } = input
   return (
@@ -118,17 +154,36 @@ export function tailorUser(input: {
     (input.highlight.trim()
       ? `WHAT THE CANDIDATE WANTS TO HIGHLIGHT (emphasis only, not a fact):\n"""\n${input.highlight.trim()}\n"""\n\n`
       : '') +
+    (input.feedback?.trim()
+      ? `YOUR FIRST VERSION WAS TOO CLOSE TO THE MASTER CV:\n${input.feedback.trim()}\nDo the analysis again and write a CV that is clearly aimed at this job, still using only the facts.\n\n`
+      : '') +
     'Return the tailored CV now, following every rule above.'
   )
 }
 
 const clip = (s: string, max: number): string => s.replace(/\s+/g, ' ').trim().slice(0, max)
 
+const DATE = /\b\d{1,2}[./]\d{4}\b|\b(?:19|20)\d{2}\b/g
+
+/**
+ * A line of a free section that cites a line with dates ("Board member, Club, 10/2022 – 06/2024")
+ * but lost those dates: the cited lines come back as written, each on its own line.
+ * Only for a CV in its own language (a translation can't fall back to the original words).
+ */
+function keepDates(item: TItem, sectionId: string, facts: Record<string, string>, sameLanguage: boolean): TItem[] {
+  if (!sameLanguage) return [item]
+  const cited = item.sources.filter((k) => k.startsWith(`${sectionId}.l`) && facts[k])
+  const lost = cited.some((k) => (facts[k]!.match(DATE) ?? []).some((d) => !item.text.includes(d)))
+  if (!lost) return [item]
+  return cited.map((k, j) => ({ id: j ? `${item.id}_${j}` : item.id, text: facts[k]!.replace(/^[\s–—-]+/, ''), sources: [k], translations: [] }))
+}
+
 /** The model's answer → a tailored CV with stable item ids, keeping only ids that exist in the master CV. */
 export function buildTailored(
   out: TailorOutput,
-  master: MasterCv
-): { cv: TailoredCv; missing: string[]; labels: Partial<CvLabels> } {
+  master: MasterCv,
+  sameLanguage = true
+): { cv: TailoredCv; missing: string[]; matched: TailorMatch[]; labels: Partial<CvLabels> } {
   const facts = cvFacts(master)
   const it = (id: string, x: TailorOutput['headline'] | undefined, fallback: string[] = []): TItem => {
     const sources = [...new Set((x?.sources ?? []).map((k) => k.trim()).filter(Boolean))].slice(0, 12)
@@ -189,18 +244,38 @@ export function buildTailored(
       name: it(`${c.id.trim()}.n`, c.name, [`${c.id.trim()}.name`]),
       detail: it(`${c.id.trim()}.dt`, c.detail, [`${c.id.trim()}.detail`])
     })),
-    other: known(out.other, master.other).map((s) => ({
-      id: s.id.trim(),
-      title: it(`${s.id.trim()}.tt`, s.title, [`${s.id.trim()}.title`]),
-      lines: s.lines
-        .slice(0, 20)
-        .map((l, i) => it(`${s.id.trim()}.z${i}`, l))
-        .filter((l) => l.text)
-    }))
+    other: known(out.other, master.other).map((s) => {
+      const id = s.id.trim()
+      return {
+        id,
+        title: it(`${id}.tt`, s.title, [`${id}.title`]),
+        lines: s.lines
+          .slice(0, 20)
+          .flatMap((l, i) => keepDates(it(`${id}.z${i}`, l), id, facts, sameLanguage))
+          .filter((l) => l.text)
+      }
+    })
   }
+  const order = [...new Set(out.sectionOrder.map((x) => x.trim().toLowerCase()))].filter((x): x is CvSectionKey =>
+    (SECTION_KEYS as readonly string[]).includes(x)
+  )
+  if (order.length) cv.order = order
+  // A requirement the model also lists as missing is not matched, whatever it cited.
+  const loose = (t: string): string => t.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const gaps = out.missing.map(loose).filter(Boolean)
+  const isGap = (req: string): boolean => {
+    const r = loose(req)
+    return !!r && gaps.some((g) => g.includes(r) || r.includes(g))
+  }
+  const matched: TailorMatch[] = out.analysis.requirements
+    .filter((r) => !isGap(r.requirement))
+    .map((r) => ({ requirement: clip(r.requirement, 200), sources: r.evidence.map((k) => k.trim()).filter((k) => k in facts).slice(0, 8) }))
+    .filter((r) => r.requirement && r.sources.length)
+    .slice(0, 12)
   return {
     cv,
     missing: [...new Set(out.missing.map((m) => clip(m, 200)).filter(Boolean))].slice(0, 12),
+    matched,
     labels: out.labels
   }
 }

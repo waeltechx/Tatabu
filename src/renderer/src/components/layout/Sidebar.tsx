@@ -18,13 +18,12 @@ interface NavItem {
   to: string
   key: string
   icon: LucideIcon
-  isNew?: boolean
 }
 
 const NAV: NavItem[] = [
   { to: '/', key: 'dashboard', icon: LayoutGrid },
   { to: '/applications', key: 'applications', icon: BriefcaseBusiness },
-  { to: '/cv', key: 'cvStudio', icon: FileUser, isNew: true },
+  { to: '/cv', key: 'cvStudio', icon: FileUser },
   { to: '/cover-letter', key: 'coverLetter', icon: FileText },
   { to: '/reference', key: 'reference', icon: IdCard },
   { to: '/email', key: 'email', icon: Mail },
@@ -45,7 +44,7 @@ export function Sidebar() {
 
       <div className="label-mono mx-1.5 mt-6 mb-1.5">{t('nav.workspace')}</div>
       <nav className="flex flex-col gap-0.5">
-        {NAV.map(({ to, key, icon: Icon, isNew }) => (
+        {NAV.map(({ to, key, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
@@ -62,11 +61,6 @@ export function Sidebar() {
           >
             <Icon size={16} strokeWidth={1.9} aria-hidden />
             <span className="flex-1">{t(`nav.${key}`)}</span>
-            {isNew && (
-              <span className="rounded-[4px] border border-current px-1 font-mono text-[9px] leading-[14px] uppercase opacity-70">
-                {t('nav.new')}
-              </span>
-            )}
           </NavLink>
         ))}
       </nav>

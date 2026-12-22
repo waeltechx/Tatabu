@@ -4,6 +4,7 @@ import { registerIpc } from './ipc'
 import { closeServices, initServices } from './services'
 import { fillProfileFromMaster } from './cv'
 import { mainText } from './i18n'
+import { flushDeletes, hasHeldDeletes } from './undo'
 import { startUpdateChecks } from './updates'
 
 const isDev = !app.isPackaged
@@ -95,6 +96,12 @@ if (!app.requestSingleInstanceLock()) {
     })
   })
 
+  // Deletes still waiting for an undo are finished before the app closes.
+  app.on('before-quit', (event) => {
+    if (!hasHeldDeletes()) return
+    event.preventDefault()
+    void flushDeletes().finally(() => app.quit())
+  })
   app.on('will-quit', () => closeServices())
 
   app.on('window-all-closed', () => {

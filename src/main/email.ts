@@ -5,7 +5,7 @@ import { getDb } from './services'
 import { getAiSettings } from './repo/settings'
 import { listApplications } from './repo/applications'
 import { readPrefs } from './prefs'
-import { runJson, textTarget } from './ai/service'
+import { runJson, writerLabel } from './ai/service'
 import { cleanEmailResult, EmailResult, emailSystem, emailUser } from './ai/tasks/email'
 
 export async function analyzeEmail(text: string, override?: ProviderId): Promise<EmailAnalysis> {
@@ -13,7 +13,7 @@ export async function analyzeEmail(text: string, override?: ProviderId): Promise
   const apps = listApplications(getDb())
   if (!apps.length) throw new Error('NO_APPLICATIONS')
   const candidates = apps.map((a) => ({ id: a.id, company: a.company, job_title: a.jobTitle, status: a.status }))
-  const target = textTarget(override)
+  const writer = writerLabel(override)
   const result = await runJson(
     {
       system: emailSystem(readPrefs().language === 'ar' ? 'Arabic' : 'English'),
@@ -26,7 +26,7 @@ export async function analyzeEmail(text: string, override?: ProviderId): Promise
   )
   return {
     ...cleanEmailResult(result.data, new Set(apps.map((a) => a.id))),
-    provider: providerName(target.provider, getAiSettings(getDb())),
-    model: target.model
+    provider: writer.provider,
+    model: writer.model
   }
 }

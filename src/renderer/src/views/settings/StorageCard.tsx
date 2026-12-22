@@ -31,7 +31,7 @@ export function StorageCard({ settings }: { settings: SettingsView }) {
   const example = applicationFolderName(t('settings.storage.exampleCompany'), t('settings.storage.exampleTitle'))
 
   return (
-    <Card number="05" label={t('settings.storage.label')} title={t('settings.storage.title')} tone="violet">
+    <Card label={t('settings.storage.label')} title={t('settings.storage.title')} tone="violet">
       <FieldLabel>{t('settings.storage.folder')}</FieldLabel>
       <div
         dir="ltr"

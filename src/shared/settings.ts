@@ -19,7 +19,43 @@ export type VisionProvider = (typeof VISION_PROVIDERS)[number]
 export const SECRET_NAMES = ['groq', ...ALT_PROVIDERS] as const
 export type SecretName = (typeof SECRET_NAMES)[number]
 
+/**
+ * AI apps installed on the user's computer that can do the text work instead of an API key:
+ * they run with the user's own sign-in (Claude, ChatGPT, Google…), so no key is needed.
+ */
+export const CLI_ENGINES = ['claude', 'codex', 'opencode', 'antigravity'] as const
+export type CliEngine = (typeof CLI_ENGINES)[number]
+
+export const CLI_NAMES: Record<CliEngine, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  antigravity: 'Antigravity'
+}
+
+/** A model name a CLI may be given on its command line: letters, digits and a few separators only. */
+export function cleanCliModel(raw: string): string {
+  const value = raw.trim().slice(0, 120)
+  return /^[\w.:/@#\[\]-]*$/.test(value) ? value : ''
+}
+
+/** What Settings knows about one installed AI app. */
+export interface CliStatus {
+  id: CliEngine
+  installed: boolean
+  version: string
+  /** Model names worth suggesting (the user may type any other). */
+  models: string[]
+}
+
 export interface AiSettings {
+  /**
+   * When set, analysis and writing run on this AI app on the computer instead of an API.
+   * Voice stays on Groq and images on an API provider.
+   */
+  cliEngine: CliEngine | ''
+  /** The model chosen per AI app; empty = the app's own default. */
+  cliModels: Partial<Record<CliEngine, string>>
   /** When true, analysis and writing use `altProvider`; Groq stays on voice. */
   useAltText: boolean
   altProvider: AltProvider
@@ -34,6 +70,8 @@ export interface AiSettings {
 }
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
+  cliEngine: '',
+  cliModels: {},
   useAltText: false,
   altProvider: 'gemini',
   altModel: '',
@@ -135,9 +173,13 @@ export const ERROR_CODES = [
   'AI_BAD_REQUEST',
   'AI_INVALID_OUTPUT',
   'AI_NO_VISION',
+  'AI_CLI_MISSING',
+  'AI_CLI_FAILED',
+  'AI_CLI_SIGNIN',
   'AUDIO_TOO_LARGE',
   'AUDIO_EMPTY',
   // Applications and files
+  'UNDO_EXPIRED',
   'NOTHING_TO_COMBINE',
   'FILE_MISSING',
   'TEXT_EMPTY',

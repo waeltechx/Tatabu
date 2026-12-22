@@ -6,16 +6,16 @@
  * and the main process registers a handler for each (see src/main/ipc.ts).
  */
 import type { FixRequest, MasterCv, MasterState } from './cv'
-import type { EnclosureOption, LetterState } from './letter'
+import type { EnclosureOption, LetterState, LetterSummary } from './letter'
 import type { CvTailorState } from './tailor'
 import type { DesignSource, DesignState } from './design'
 import type { RawPage } from './pdf/extract'
 import type { EmailAnalysis } from './email'
 import type { UpdateState } from './updates'
-import type { AiSettings, DocLanguage, ImportedFile, Referee, RefereeInput, SecretName, SettingsView } from './settings'
+import type { AiSettings, CliEngine, CliStatus, DocLanguage, ImportedFile, Referee, RefereeInput, SecretName, SettingsView } from './settings'
 import type { ModelInfo, ProviderId } from './ai'
 import type { PaperSize, Profile } from './profile'
-import type { ReferenceState, SavedPdf } from './documents'
+import type { ReferenceState, SavedPdf, UndoToken } from './documents'
 import type {
   AppFile,
   Application,
@@ -80,6 +80,12 @@ export interface IpcContract {
   'ai:test': { args: [ProviderId]; result: SettingsView }
   /** Chat models the provider offers, for the model dropdown. */
   'ai:models': { args: [ProviderId]; result: ModelInfo[] }
+  /** The AI apps on this computer (Claude Code, Codex…): installed or not, version. */
+  'ai:clis': { args: []; result: CliStatus[] }
+  /** Model names an AI app offers. */
+  'ai:cliModels': { args: [CliEngine]; result: string[] }
+  /** Asks an AI app a tiny question; returns how long it took. */
+  'ai:testCli': { args: [CliEngine]; result: { ms: number; reply: string } }
 
   /** Asks the OS for microphone access where it needs asking (macOS). */
   'voice:access': { args: []; result: boolean }
@@ -104,16 +110,18 @@ export interface IpcContract {
   'files:add': { args: [applicationId: string, tokens: string[], type?: FileType]; result: AppFile[] }
   'files:attachLibrary': { args: [applicationId: string, libraryIds: string[]]; result: AppFile[] }
   'files:setType': { args: [fileId: string, type: FileType]; result: AppFile[] }
-  /** Moves the file to the system trash and forgets it. */
-  'files:delete': { args: [string]; result: AppFile[] }
+  /** Forgets the file; it moves to the system trash once the time to undo is over. */
+  'files:delete': { args: [string]; result: { files: AppFile[]; undo: UndoToken } }
+  /** Takes back a file, library or letter delete. Fails with UNDO_EXPIRED when it is too late. */
+  'undo:delete': { args: [UndoToken]; result: void }
   'files:open': { args: [string]; result: void }
   'files:combine': { args: [applicationId: string, fileIds: string[], filename: string]; result: CombineResult }
   'library:list': { args: []; result: LibraryItem[] }
   /** Asks for a file and keeps a copy in _Library under the given name. */
   'library:add': { args: [label: string]; result: LibraryItem[] }
   'library:rename': { args: [id: string, label: string]; result: LibraryItem[] }
-  /** Moves the file to the trash. */
-  'library:remove': { args: [id: string]; result: LibraryItem[] }
+  /** Forgets the document; its file moves to the trash once the time to undo is over. */
+  'library:remove': { args: [id: string]; result: { items: LibraryItem[]; undo: UndoToken } }
   'library:open': { args: [id: string]; result: void }
 
   'profile:get': { args: []; result: Profile }
@@ -140,6 +148,10 @@ export interface IpcContract {
   'ai:fix': { args: [FixRequest, provider?: ProviderId]; result: string }
 
   // Cover letters (one per application and document language)
+  /** Saved letters, newest first: of one application, or of all of them. */
+  'letter:list': { args: [applicationId?: string]; result: LetterSummary[] }
+  /** Deletes a letter and the PDF saved from it. */
+  'letter:delete': { args: [applicationId: string, languageId: string]; result: { files: AppFile[]; undo: UndoToken } }
   'letter:get': { args: [applicationId: string, languageId: string]; result: LetterState }
   'letter:save': { args: [applicationId: string, state: LetterState]; result: LetterState }
   'letter:options': { args: [applicationId: string]; result: EnclosureOption[] }
@@ -155,6 +167,8 @@ export interface IpcContract {
   /** Saves the user's choices (accepted changes, edits, kept warnings); returns fresh warnings. */
   'cvs:save': { args: [applicationId: string, state: CvTailorState]; result: CvTailorState }
   'cvs:tailor': { args: [applicationId: string, state: CvTailorState, provider?: ProviderId]; result: CvTailorState }
+  /** Puts back an earlier version of the whole CV (undo after tailoring again). */
+  'cvs:restore': { args: [applicationId: string, state: CvTailorState]; result: CvTailorState }
   'cvs:fix': { args: [applicationId: string, state: CvTailorState, itemId: string, provider?: ProviderId]; result: CvTailorState }
   'cvs:keep': { args: [applicationId: string, state: CvTailorState, itemId: string]; result: CvTailorState }
   'cvs:print': { args: [applicationId: string, state: CvTailorState]; result: SavedPdf }
@@ -220,6 +234,9 @@ export const IPC_CHANNELS = [
   'library:latestCv',
   'ai:test',
   'ai:models',
+  'ai:clis',
+  'ai:cliModels',
+  'ai:testCli',
   'voice:access',
   'voice:transcribe',
   'apps:list',
@@ -237,6 +254,7 @@ export const IPC_CHANNELS = [
   'files:attachLibrary',
   'files:setType',
   'files:delete',
+  'undo:delete',
   'files:open',
   'files:combine',
   'library:list',
@@ -257,6 +275,8 @@ export const IPC_CHANNELS = [
   'cv:dismiss',
   'cv:fix',
   'ai:fix',
+  'letter:list',
+  'letter:delete',
   'letter:get',
   'letter:save',
   'letter:options',
@@ -269,6 +289,7 @@ export const IPC_CHANNELS = [
   'cvs:get',
   'cvs:save',
   'cvs:tailor',
+  'cvs:restore',
   'cvs:fix',
   'cvs:keep',
   'cvs:print',

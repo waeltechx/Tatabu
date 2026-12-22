@@ -12,7 +12,7 @@ export function AppearanceCard() {
   const client = useQueryClient()
   const onError = useErrorToast()
   return (
-    <Card number="03" label={t('settings.look.label')} title={t('settings.look.title')}>
+    <Card label={t('settings.look.label')} title={t('settings.look.title')}>
       <FieldLabel>{t('settings.look.appLanguage')}</FieldLabel>
       <Segmented
         label={t('settings.look.appLanguage')}

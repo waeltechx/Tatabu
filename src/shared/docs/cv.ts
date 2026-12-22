@@ -5,7 +5,7 @@
  */
 import type { MasterCv } from '../cv'
 import type { Profile } from '../profile'
-import type { CvLabels } from '../tailor'
+import { sectionOrder, type CvLabels, type CvSectionKey } from '../tailor'
 import { DOC_FONT_HEAD, esc, pageCss, type DocHtml } from './common'
 
 export interface AtsCvInput {
@@ -18,6 +18,8 @@ export interface AtsCvInput {
   paper?: 'A4' | 'Letter'
   /** Keys (as in cvFacts) to highlight on screen. Leave empty when printing. */
   marks?: Set<string>
+  /** Section order after the summary (the tailored CV's choice); the standard order otherwise. */
+  order?: readonly string[]
 }
 
 export function atsCvDoc(input: AtsCvInput): DocHtml {
@@ -81,6 +83,16 @@ export function atsCvDoc(input: AtsCvInput): DocHtml {
     : ''
   const other = cv.other.map((s) => section(s.title, bullets(s.lines.map((l, i) => [`${s.id}.l${i}`, l])))).join('')
 
+  const sections: Record<CvSectionKey, string> = {
+    experience: section(labels.experience, experience),
+    education: section(labels.education, education),
+    skills: section(labels.skills, skills),
+    languages: section(labels.languages, languages),
+    certificates: section(labels.certificates, entries(cv.certificates)),
+    projects: section(labels.projects, entries(cv.projects)),
+    other
+  }
+
   const body = `<div class="cv${rtl ? ' rtl' : ''}">
     <header>
       <h1>${esc(name)}</h1>
@@ -88,13 +100,9 @@ export function atsCvDoc(input: AtsCvInput): DocHtml {
       ${contact ? `<div class="contact">${contact}</div>` : ''}
     </header>
     ${section(labels.summary, cv.summary ? `<p>${k('summary', cv.summary)}</p>` : '')}
-    ${section(labels.experience, experience)}
-    ${section(labels.education, education)}
-    ${section(labels.skills, skills)}
-    ${section(labels.languages, languages)}
-    ${section(labels.certificates, entries(cv.certificates))}
-    ${section(labels.projects, entries(cv.projects))}
-    ${other}
+    ${sectionOrder(input.order)
+      .map((key) => sections[key])
+      .join('')}
   </div>`
 
   const css = `${pageCss(input.paper, '16mm 18mm 16mm 18mm')}

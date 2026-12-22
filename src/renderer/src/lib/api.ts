@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { IpcArgs, IpcChannel, IpcResult } from '@shared/ipc'
-import { ERROR_CODES, type ErrorCode } from '@shared/settings'
+import { ERROR_CODES, type CliEngine, type ErrorCode } from '@shared/settings'
 import { otherTextProvider, providerName, type ProviderId } from '@shared/ai'
 
 export function invoke<C extends IpcChannel>(channel: C, ...args: IpcArgs<C>): Promise<IpcResult<C>> {
@@ -68,7 +68,24 @@ export const keys = {
   languages: ['languages'] as const,
   referees: ['referees'] as const,
   latestCv: ['latestCv'] as const,
-  models: (provider: ProviderId) => ['models', provider] as const
+  models: (provider: ProviderId) => ['models', provider] as const,
+  clis: ['clis'] as const,
+  cliModels: (id: CliEngine) => ['cliModels', id] as const
+}
+
+/** The AI apps on this computer and whether they are installed. */
+export function useClis() {
+  return useQuery({ queryKey: keys.clis, queryFn: () => invoke('ai:clis'), staleTime: 60_000 })
+}
+
+export function useCliModels(id: CliEngine, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.cliModels(id),
+    queryFn: () => invoke('ai:cliModels', id),
+    enabled,
+    staleTime: 10 * 60_000,
+    retry: false
+  })
 }
 
 export function useSettings() {

@@ -322,7 +322,8 @@ describe('same design, different words', () => {
     expect(after.join('\n')).not.toMatch(/Web Developer|furniture|VOLUNTEERING|Mentor/)
     expect(cloneBlocks(doc).filter((b) => b.kind === 'rule')).toHaveLength(3)
     // Skills left out go with their separator; a row without values goes with its label.
-    expect(after).toContain('Languages | TypeScript · React')
+    // Kept skills take the tailored order within their line.
+    expect(after).toContain('Languages | React · TypeScript')
     expect(after).toContain('Tools | Figma')
     // Everything that is not a fact stays as it was.
     for (const line of ['Lina Haddad', 'EMAIL | lina@example.com', 'SUMMARY', 'EXPERIENCE', 'SKILLS']) {
@@ -336,6 +337,46 @@ describe('same design, different words', () => {
     expect(added.cells[1]!.s).toBe(model.cells[1]!.s)
     expect(added.x).toBe(model.x)
     expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length)
+  })
+
+  it('puts the most relevant skill group first and moves sections when asked', () => {
+    const tailored: TailoredCv = {
+      order: ['other', 'skills', 'experience'],
+      headline: item('h', MASTER.headline, ['headline']),
+      summary: item('s', SUMMARY, ['summary']),
+      experience: MASTER.experience.map((e) => ({
+        id: e.id,
+        title: item(`${e.id}.t`, e.title, [`${e.id}.title`]),
+        bullets: e.bullets.map((b, i) => item(`${e.id}.x${i}`, b, [`${e.id}.b${i}`]))
+      })),
+      education: [],
+      skills: [item('sk0', 'Playwright', ['skills.4']), item('sk1', 'Figma', ['skills.3']), item('sk2', 'CSS', ['skills.2'])],
+      languages: [],
+      certificates: [],
+      projects: [],
+      other: MASTER.other.map((s) => ({
+        id: s.id,
+        title: item('o.t', s.title, [`${s.id}.title`]),
+        lines: s.lines.map((l, i) => item(`o.z${i}`, l, [`${s.id}.l${i}`]))
+      }))
+    }
+    const after = textOf(applyCv(layout, MASTER, tailored).doc)
+    // Tools holds the first skill, so its line comes first; within it, the tailored order.
+    expect(after.indexOf('Tools | Playwright · Figma')).toBeGreaterThan(-1)
+    expect(after.indexOf('Tools | Playwright · Figma')).toBeLessThan(after.indexOf('Languages | CSS'))
+    // Sections follow the order, each with its lines; the summary stays on top.
+    expect(after.indexOf('SUMMARY')).toBeLessThan(after.indexOf('VOLUNTEERING'))
+    expect(after.indexOf('VOLUNTEERING')).toBeLessThan(after.indexOf('SKILLS'))
+    expect(after.indexOf('SKILLS')).toBeLessThan(after.indexOf('EXPERIENCE'))
+    expect(after.indexOf('Mentor at a coding club for teenagers.')).toBe(after.indexOf('VOLUNTEERING') + 1)
+    expect(after.findIndex((l) => l.includes('Studio North'))).toBe(after.indexOf('EXPERIENCE') + 1)
+    // A line that brings its own dash doesn't get a second one from the design.
+    const dashed = structuredClone(tailored)
+    dashed.experience[0]!.bullets[0] = item('d0', `– ${BULLETS[0]}`, ['e1.b0'])
+    expect(textOf(applyCv(layout, MASTER, dashed).doc)).toContain(`- | ${BULLETS[0]}`)
+    // Without an order the design keeps its own.
+    const kept = textOf(applyCv(layout, MASTER, { ...tailored, order: undefined }).doc)
+    expect(kept.indexOf('SKILLS')).toBeLessThan(kept.indexOf('VOLUNTEERING'))
   })
 
   it('prints the tailored CV in the design and translates known headings', () => {

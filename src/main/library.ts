@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { LibraryItem } from '@shared/applications'
 import { dataFolder, getDb } from './services'
-import { addLibraryFile, getLibraryRow, listLibrary } from './repo/library'
+import { addLibraryFile, getLibraryRow, listLibrary, takeLibraryRow } from './repo/library'
 import { copyIntoLibrary, resolveInside } from './storage/dataFolder'
 
 export function libraryItems(): LibraryItem[] {
@@ -34,12 +34,12 @@ export function renameLibrary(id: string, label: string): LibraryItem[] {
   return libraryItems()
 }
 
-/** Forgets the item and returns its path so the caller can move it to the trash. */
-export function removeLibrary(id: string): { items: LibraryItem[]; path: string | null } {
-  const row = getLibraryRow(getDb(), id)
-  getDb().prepare('DELETE FROM library_files WHERE id = ?').run(id)
-  const path = resolveInside(dataFolder(), row.relPath)
-  return { items: libraryItems(), path: existsSync(path) ? path : null }
+/** Forgets the item. `path` finds its file when it is time for the trash; `restore` takes the delete back. */
+export function removeLibrary(id: string): { items: LibraryItem[]; path: () => string | null; restore: () => void } {
+  const db = getDb()
+  const taken = takeLibraryRow(db, id)
+  const path = resolveInside(dataFolder(), taken.relPath)
+  return { items: libraryItems(), path: () => (existsSync(path) ? path : null), restore: taken.putBack }
 }
 
 export function libraryPath(id: string): string {

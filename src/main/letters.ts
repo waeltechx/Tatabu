@@ -1,20 +1,31 @@
 /** Cover letters: state per application and language, prepare, write, check, fix, copy prompt, print. */
 import type { ProviderId } from '@shared/ai'
-import type { Application } from '@shared/applications'
+import type { AppFile, Application } from '@shared/applications'
 import { cvFacts, cvFactsPrompt } from '@shared/cv'
 import { docLabels, languageCode } from '@shared/docs/common'
 import { letterDoc } from '@shared/docs/letter'
-import type { SavedPdf } from '@shared/documents'
-import { EMPTY_LETTER, isLetterLayout, layoutFor, sanitizeLetter, type EnclosureOption, type LetterState } from '@shared/letter'
+import { documentFilename, type SavedPdf } from '@shared/documents'
+import { PDFDocument } from 'pdf-lib'
+import {
+  EMPTY_LETTER,
+  isLetterLayout,
+  layoutFor,
+  sanitizeLetter,
+  wordCount,
+  type EnclosureOption,
+  type LetterState,
+  type LetterSummary
+} from '@shared/letter'
 import type { Profile } from '@shared/profile'
 import { verifyItems, type FactItem } from '@shared/verify'
+import { statSync } from 'node:fs'
 import { getDb } from './services'
-import { getApplication } from './repo/applications'
-import { getDocument, getLetterLayout, saveDocument, setLetterLayout } from './repo/documents'
+import { getApplication, getFileRow, listApplications } from './repo/applications'
+import { getDocument, getLetterLayout, listDocuments, saveDocument, setLetterLayout, takeDocument } from './repo/documents'
 import { getProfile } from './repo/profile'
 import { listLibrary } from './repo/library'
-import { listFiles } from './applications'
-import { findLanguage, paperSize, pdfName, printDoc, storePdf } from './documents'
+import { filePath, listFiles, removeFile } from './applications'
+import { findLanguage, paperSize, printDoc, storePdf } from './documents'
 import { getMasterCv } from './cv'
 import { fixItem } from './cv'
 import { runJson } from './ai/service'
@@ -113,6 +124,62 @@ export function saveLetter(applicationId: string, input: Partial<LetterState>): 
   return state
 }
 
+/** The PDF saved from a letter: which file, whether it is still there and when it was written. */
+function savedPdf(fileId: string | null): { file: LetterSummary['file']; writtenAt: number } {
+  if (!fileId) return { file: null, writtenAt: 0 }
+  try {
+    const { filename } = getFileRow(getDb(), fileId)
+    try {
+      return { file: { id: fileId, filename, missing: false }, writtenAt: statSync(filePath(fileId)).mtimeMs }
+    } catch {
+      return { file: { id: fileId, filename, missing: true }, writtenAt: 0 }
+    }
+  } catch {
+    return { file: null, writtenAt: 0 }
+  }
+}
+
+/** The saved letters, last changed first: of one application, or of all of them. */
+export function letterList(applicationId?: string): LetterSummary[] {
+  const db = getDb()
+  const apps = new Map(listApplications(db).map((a) => [a.id, a]))
+  return listDocuments<Partial<LetterState>>(db, 'cover_letter', applicationId).map((d) => {
+    const { file, writtenAt } = savedPdf(d.fileId)
+    return {
+      applicationId: d.applicationId,
+      company: apps.get(d.applicationId)?.company ?? '',
+      jobTitle: apps.get(d.applicationId)?.jobTitle ?? '',
+      language: d.language,
+      subject: str(d.data.subject, 300),
+      words: wordCount(str(d.data.body, 20_000)),
+      updatedAt: d.updatedAt,
+      file,
+      // Saving the PDF saves the letter right after it, hence the few seconds.
+      pdfOutdated: !!file && !file.missing && new Date(d.updatedAt).getTime() - writtenAt > 5000
+    }
+  })
+}
+
+/** Deletes a letter and the PDF saved from it. */
+export function removeLetter(
+  applicationId: string,
+  languageId: string
+): { files: AppFile[]; path: () => string | null; restore: () => void } {
+  const db = getDb()
+  const { file } = savedPdf(getDocument(db, applicationId, 'cover_letter', languageId)?.fileId ?? null)
+  // The file goes first and comes back last, so the letter finds it again.
+  const pdf = file ? removeFile(file.id) : null
+  const putBack = takeDocument(db, applicationId, 'cover_letter', languageId)
+  return {
+    files: listFiles(applicationId),
+    path: () => pdf?.path() ?? null,
+    restore: () => {
+      putBack()
+      pdf?.restore()
+    }
+  }
+}
+
 /** What can go under "Enclosures": this application's files and the library. */
 export function enclosureOptions(applicationId: string): EnclosureOption[] {
   const seen = new Set<string>()
@@ -124,7 +191,12 @@ export function enclosureOptions(applicationId: string): EnclosureOption[] {
       out.push({ label: clean, from })
     }
   }
-  for (const f of listFiles(applicationId)) if (f.type !== 'cover_letter' && f.type !== 'combined') add(f.filename, 'application')
+  // Documents the app made are named after the person and the job; the letter just says "CV".
+  const labels = docLabels(getApplication(getDb(), applicationId).language)
+  for (const f of listFiles(applicationId)) {
+    if (f.type === 'cover_letter' || f.type === 'combined') continue
+    add(f.type === 'cv' ? labels.cv : f.type === 'reference' ? labels.references : f.filename, 'application')
+  }
   for (const l of listLibrary(getDb())) if (l.label !== 'CV') add(l.label || l.filename, 'library')
   return out
 }
@@ -307,9 +379,10 @@ export function letterPrompt(applicationId: string, input: Partial<LetterState>)
 
 // --- PDF -------------------------------------------------------------------------
 
-export function buildLetterDoc(state: LetterState, profile: Profile = getProfile(getDb())) {
+export function buildLetterDoc(state: LetterState, profile: Profile = getProfile(getDb()), fit: 0 | 1 | 2 = 0) {
   const lang = langInfo(state.language)
   return letterDoc({
+    fit,
     layout: state.layout,
     profile,
     recipient: state.recipient,
@@ -329,9 +402,21 @@ export async function printLetter(applicationId: string, input: Partial<LetterSt
   const state = saveLetter(applicationId, input)
   if (!state.body.trim()) throw new Error('TEXT_EMPTY')
   const profile = getProfile(getDb())
-  const pdf = await printDoc(buildLetterDoc(state, profile))
+  // A cover letter is one page: when it runs over, tighten type and spacing (twice at most).
+  let pdf = await printDoc(buildLetterDoc(state, profile))
+  for (const fit of [1, 2] as const) {
+    if ((await PDFDocument.load(pdf)).getPageCount() <= 1) break
+    pdf = await printDoc(buildLetterDoc(state, profile, fit))
+  }
   const lang = langInfo(state.language)
   const known = ['en', 'ar', 'de'].includes(lang.code)
-  const name = pdfName(docLabels(lang.code).coverLetter, profile.fullName, known ? '' : lang.name)
+  const app = getApplication(getDb(), applicationId)
+  const name = documentFilename({
+    label: docLabels(lang.code).coverLetter,
+    person: profile.fullName,
+    company: app.company,
+    jobTitle: app.jobTitle,
+    language: known ? '' : lang.name
+  })
   return storePdf(applicationId, 'cover_letter', state.language, name, pdf, state, state.layout)
 }

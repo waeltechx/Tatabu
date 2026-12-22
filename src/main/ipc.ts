@@ -1,7 +1,15 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, systemPreferences } from 'electron'
 import { basename } from 'node:path'
 import type { IpcArgs, IpcChannel, IpcResult, UiPrefs } from '@shared/ipc'
-import { ALT_PROVIDERS, VISION_PROVIDERS, normalizeBaseUrl, type AiSettings } from '@shared/settings'
+import {
+  ALT_PROVIDERS,
+  CLI_ENGINES,
+  VISION_PROVIDERS,
+  cleanCliModel,
+  normalizeBaseUrl,
+  type AiSettings,
+  type CliEngine
+} from '@shared/settings'
 import { readPrefs, writePrefs } from './prefs'
 import { dataFolder, getDb, getSecrets, setDataFolder, settingsView } from './services'
 import { setSetting, updateAiSettings } from './repo/settings'
@@ -11,7 +19,8 @@ import { listReferees, moveReferee, removeReferee, saveReferee } from './repo/re
 import { addLibraryFile, latestCvSource } from './repo/library'
 import { copyIntoLibrary, ensureDataFolder, moveDataFolder, resolveTargetFolder } from './storage/dataFolder'
 import { mainText } from './i18n'
-import { forgetProvider, modelsFor, testAndRemember, transcribeAudio } from './ai/service'
+import { forgetProvider, modelsFor, testAndRemember, testCli, transcribeAudio } from './ai/service'
+import { cliModels, cliStatuses } from './ai/cli'
 import { getAiSettings } from './repo/settings'
 import { listApplications, getApplication } from './repo/applications'
 import { getProfile, saveProfile } from './repo/profile'
@@ -22,16 +31,19 @@ import {
   enclosureOptions,
   fixLetterItem,
   generateLetter,
+  letterList,
   letterPrompt,
   letterState,
   prepareLetter,
   printLetter,
+  removeLetter,
   saveLetter
 } from './letters'
 import { analyzeEmail } from './email'
 import { exportBackup, restoreBackup } from './backup'
+import { flushDeletes, holdDelete, undoDelete } from './undo'
 import { checkForUpdates, installUpdate, updateState } from './updates'
-import { cvState, fixCvItem, keepCvItem, printCv, saveCvState, tailorCv } from './tailor'
+import { cvState, fixCvItem, keepCvItem, printCv, restoreCvState, saveCvState, tailorCv } from './tailor'
 import {
   designState,
   discardDesign,
@@ -68,6 +80,17 @@ function handle<C extends IpcChannel>(channel: C, fn: Handler<C>): void {
   ipcMain.handle(channel, (_event, ...args) => fn(...(args as IpcArgs<C>)))
 }
 
+/** Holds a delete for its undo; the file goes to the trash when the time is over. */
+function holdFile(path: () => string | null, restore: () => void): string {
+  return holdDelete({
+    restore,
+    commit: async () => {
+      const file = path()
+      if (file) await shell.trashItem(file)
+    }
+  })
+}
+
 function applyTheme(prefs: UiPrefs): void {
   nativeTheme.themeSource = prefs.theme
 }
@@ -78,6 +101,14 @@ function parentWindow(): BrowserWindow | undefined {
 
 function sanitizeAiPatch(patch: Partial<AiSettings>): Partial<AiSettings> {
   const out: Partial<AiSettings> = {}
+  if (patch.cliEngine === '' || CLI_ENGINES.includes(patch.cliEngine as never)) out.cliEngine = patch.cliEngine
+  if (patch.cliModels && typeof patch.cliModels === 'object') {
+    out.cliModels = {}
+    for (const id of CLI_ENGINES) {
+      const m = (patch.cliModels as Record<string, unknown>)[id]
+      if (typeof m === 'string') out.cliModels[id] = cleanCliModel(m)
+    }
+  }
   if (typeof patch.useAltText === 'boolean') out.useAltText = patch.useAltText
   if (ALT_PROVIDERS.includes(patch.altProvider as never)) out.altProvider = patch.altProvider
   if (typeof patch.altModel === 'string') out.altModel = patch.altModel.trim().slice(0, 200)
@@ -90,6 +121,11 @@ function sanitizeAiPatch(patch: Partial<AiSettings>): Partial<AiSettings> {
     out.customBaseUrl = url
   }
   return out
+}
+
+function cliEngine(id: unknown): CliEngine {
+  if (!CLI_ENGINES.includes(id as never)) throw new Error('NOT_FOUND')
+  return id as CliEngine
 }
 
 function secretName(name: unknown) {
@@ -183,6 +219,7 @@ export function registerIpc(): void {
 
     const from = dataFolder()
     const to = resolveTargetFolder(chosen)
+    await flushDeletes()
     if (to.toLocaleLowerCase() === from.toLocaleLowerCase()) return settingsView()
 
     const confirmOptions = {
@@ -230,6 +267,9 @@ export function registerIpc(): void {
     return settingsView()
   })
   handle('ai:models', (provider) => modelsFor(secretName(provider)))
+  handle('ai:clis', () => cliStatuses())
+  handle('ai:cliModels', (id) => cliModels(cliEngine(id)))
+  handle('ai:testCli', (id) => testCli(cliEngine(id)))
 
   handle('voice:access', async () => {
     if (process.platform !== 'darwin') return true
@@ -251,6 +291,7 @@ export function registerIpc(): void {
   handle('apps:create', (input, attachments) => createApplication(input, Array.isArray(attachments) ? attachments : []))
   handle('apps:update', (id, patch) => editApplication(String(id), patch ?? {}))
   handle('apps:delete', async (id, trashFolder) => {
+    await flushDeletes()
     const folder = removeApplication(String(id))
     if (trashFolder && folder) await shell.trashItem(folder)
   })
@@ -293,10 +334,10 @@ export function registerIpc(): void {
   )
   handle('files:setType', (fileId, type) => changeFileType(String(fileId), type))
   handle('files:delete', async (fileId) => {
-    const { files, path } = removeFile(String(fileId))
-    if (path) await shell.trashItem(path)
-    return files
+    const { files, path, restore } = removeFile(String(fileId))
+    return { files, undo: holdFile(path, restore) }
   })
+  handle('undo:delete', (token) => undoDelete(String(token)))
   handle('files:open', async (fileId) => {
     const error = await shell.openPath(filePath(String(fileId)))
     if (error) throw new Error(error)
@@ -323,9 +364,8 @@ export function registerIpc(): void {
   })
   handle('library:rename', (id, label) => renameLibrary(String(id), String(label ?? '')))
   handle('library:remove', async (id) => {
-    const { items, path } = removeLibrary(String(id))
-    if (path) await shell.trashItem(path)
-    return items
+    const { items, path, restore } = removeLibrary(String(id))
+    return { items, undo: holdFile(path, restore) }
   })
   handle('library:open', async (id) => {
     const error = await shell.openPath(libraryPath(String(id)))
@@ -376,6 +416,11 @@ export function registerIpc(): void {
 
   // --- cover letters -------------------------------------------------------------
   const pick = (p: unknown) => (p && isSecretName(p) ? p : undefined)
+  handle('letter:list', (id) => letterList(id ? String(id) : undefined))
+  handle('letter:delete', (id, languageId) => {
+    const { files, path, restore } = removeLetter(String(id), String(languageId))
+    return { files, undo: holdFile(path, restore) }
+  })
   handle('letter:get', (id, languageId) => letterState(String(id), String(languageId)))
   handle('letter:save', (id, state) => saveLetter(String(id), state ?? {}))
   handle('letter:options', (id) => enclosureOptions(String(id)))
@@ -391,6 +436,7 @@ export function registerIpc(): void {
   handle('cvs:get', (id, languageId) => cvState(String(id), String(languageId)))
   handle('cvs:save', (id, state) => saveCvState(String(id), state ?? {}))
   handle('cvs:tailor', (id, state, provider) => tailorCv(String(id), state ?? {}, pick(provider)))
+  handle('cvs:restore', (id, state) => restoreCvState(String(id), state ?? {}))
   handle('cvs:fix', (id, state, itemId, provider) => fixCvItem(String(id), state ?? {}, String(itemId), pick(provider)))
   handle('cvs:keep', (id, state, itemId) => keepCvItem(String(id), state ?? {}, String(itemId)))
   handle('cvs:print', (id, state) => printCv(String(id), state ?? {}))
@@ -419,9 +465,18 @@ export function registerIpc(): void {
 
   // --- email status, backup, updates ------------------------------------------
   handle('email:analyze', (text, provider) => analyzeEmail(String(text ?? ''), pick(provider)))
-  handle('backup:export', () => exportBackup())
-  handle('backup:restore', () => restoreBackup())
+  handle('backup:export', async () => {
+    await flushDeletes()
+    return exportBackup()
+  })
+  handle('backup:restore', async () => {
+    await flushDeletes()
+    return restoreBackup()
+  })
   handle('update:state', () => updateState())
   handle('update:check', () => checkForUpdates())
-  handle('update:install', () => installUpdate())
+  handle('update:install', async () => {
+    await flushDeletes()
+    return installUpdate()
+  })
 }

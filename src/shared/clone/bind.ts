@@ -6,7 +6,7 @@
  */
 import { cvFacts, type MasterCv } from '../cv'
 import type { DocHtml } from '../docs/common'
-import type { CvLabels, TailoredCv, TItem } from '../tailor'
+import { sectionOrder, type CvLabels, type CvSectionKey, type TailoredCv, type TItem } from '../tailor'
 import { cellText, type CloneBlock, type CloneCell, type CloneDoc, type CloneRow, type CloneRun } from './build'
 import { cloneHtml } from './render'
 
@@ -383,14 +383,18 @@ export function applyCv(
   // Edits are collected first and applied back to front, so positions found earlier stay valid.
   const edits: Array<{ hit: Hit; text: string | null }> = []
   const parts = (h: Hit): Array<{ cell: number; start: number; end: number }> => [h, ...(h.more ?? [])]
-  /** The fact is all its row says (apart from a bullet): the row is the fact's own line. */
-  const whole = (h: Hit): boolean =>
-    h.row.cells.every((c, i) => {
-      if (h.row.marker && i === 0) return true
+  /** The facts are all their row says (apart from a bullet): the row is their own line. */
+  const wholeAll = (hs: Hit[]): boolean =>
+    hs[0]!.row.cells.every((c, i) => {
+      if (hs[0]!.row.marker && i === 0) return true
       const text = cellText(c)
-      const p = parts(h).find((x) => x.cell === i)
-      return !!p && text.slice(0, p.start).trim() === '' && text.slice(p.end).trim() === ''
+      const ps = hs.flatMap(parts).filter((x) => x.cell === i)
+      if (!ps.length) return false
+      const start = Math.min(...ps.map((p) => p.start))
+      const end = Math.max(...ps.map((p) => p.end))
+      return text.slice(0, start).trim() === '' && text.slice(end).trim() === ''
     })
+  const whole = (h: Hit): boolean => wholeAll([h])
   const slice = (h: Hit, p: { cell: number; start: number; end: number }): string => cellText(h.row.cells[p.cell]!).slice(p.start, p.end)
   const current = (h: Hit): string => parts(h).map((p) => slice(h, p)).join(' ')
   const drop = (h: Hit): void => {
@@ -398,6 +402,8 @@ export function applyCv(
   }
   const change = (h: Hit, text: string): void => {
     const now = current(h)
+    // The design draws its own bullet: a dash the text starts with would show twice.
+    if (h.row.marker && h.cell > 0) text = text.replace(/^\s*[–—•·▪*-]\s+/, '')
     let next = isUpper(now) && !isUpper(text) ? text.toLocaleUpperCase() : text
     if (norm(now).s === norm(next).s) return
     // What still ends the new text (the dates) stays in its own cell; the rest moves into the first one.
@@ -418,6 +424,13 @@ export function applyCv(
   for (const list of want.lists) {
     const isLang = list.keys[0]?.startsWith('languages.')
     const hitOf = (key: string): Hit | undefined => hits.get(isLang ? `${key}.name` : key)
+    /** The line is this item's alone: a language's name and level ("Arabic | Native") count together. */
+    const own = (key: string): boolean => {
+      const h = hitOf(key)
+      if (!h) return false
+      const level = isLang ? hits.get(`${key}.level`) : undefined
+      return wholeAll(level && level.row === h.row ? [h, level] : [h])
+    }
     const kept = new Set(list.items.map((i) => i.key).filter((k): k is string => !!k))
 
     // Left out: a line of its own goes; a piece of a line goes with one of its separators.
@@ -435,12 +448,13 @@ export function applyCv(
 
     // Lines of their own keep their look but take the tailored order.
     const slots = list.keys
-      .map((k) => hitOf(k))
-      .filter((h): h is Hit => !!h && whole(h))
-      .map((h) => h.row)
+      .filter(own)
+      .map((k) => hitOf(k)!.row)
       .filter((r, i, a) => a.indexOf(r) === i)
     const placed: CloneRow[] = []
     let lastInline: Hit | null = null
+    /** Items that share a line with others ("AutoCAD · Revit · Plaxis"), in the tailored order. */
+    const inline: Array<{ hit: Hit; text: string }> = []
     for (const item of list.items) {
       const h = item.key ? hitOf(item.key) : undefined
       if (h && isLang) {
@@ -454,13 +468,17 @@ export function applyCv(
             else drop(level)
           }
         }
-        if (whole(h)) placed.push(h.row)
+        if (own(item.key!)) placed.push(h.row)
         continue
       }
       if (h) {
-        change(h, item.text)
-        if (whole(h)) placed.push(h.row)
-        else lastInline = h
+        if (whole(h)) {
+          change(h, item.text)
+          placed.push(h.row)
+        } else {
+          inline.push({ hit: h, text: item.text })
+          lastInline = h
+        }
         continue
       }
       // A line the design has no place for: it borrows the look of the line before it.
@@ -478,6 +496,39 @@ export function applyCv(
         const sep = SEPARATOR.exec(cellText(cell))?.[0] ?? ', '
         cell.runs = mergeRuns([...cell.runs, { t: sep + item.text, s: cell.s }])
       } else unplaced.push(item.text)
+    }
+    // Items sharing a line take the tailored order within it: the places stay, the words move.
+    const cellsOf = new Map<string, Array<{ hit: Hit; text: string }>>()
+    for (const x of inline) {
+      const id = `${x.hit.row.id}:${x.hit.cell}`
+      cellsOf.set(id, [...(cellsOf.get(id) ?? []), x])
+    }
+    for (const group of cellsOf.values()) {
+      const places = group.map((x) => x.hit).sort((a, b) => a.start - b.start)
+      group.forEach((x, i) => change(places[i]!, x.text))
+    }
+    // Lines of grouped items ("Software | …", "Programming | …"): the group with the most
+    // relevant item comes first, when the lines sit together in one column.
+    if (!slots.length && !isLang) {
+      const rank = new Map<CloneRow, number>()
+      inline.forEach((x, i) => {
+        if (!rank.has(x.hit.row)) rank.set(x.hit.row, i)
+      })
+      const lines = list.keys
+        .map((k) => hits.get(k)?.row)
+        .filter((r): r is CloneRow => !!r)
+        .filter((r, i, a) => a.indexOf(r) === i)
+      const blocks = lines.length > 1 ? colOf(lines[0]!) : []
+      const at = lines.map((r) => blocks.indexOf(r)).sort((x, y) => x - y)
+      const together = at.length > 1 && at[0]! >= 0 && at.at(-1)! - at[0]! === at.length - 1
+      if (together) {
+        const sorted = [...lines].sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity))
+        const gaps = at.map((i) => blocks[i]!.gap)
+        sorted.forEach((r, i) => {
+          r.gap = gaps[i]!
+          blocks[at[i]!] = r
+        })
+      }
     }
     if (slots.length) {
       // Put the lines back into the places the list had: same gaps, new order.
@@ -586,11 +637,77 @@ export function applyCv(
       const next = blocks[empty + 1]
       blocks = blocks.filter((b, i) => i !== empty && !(i === empty + 1 && next?.kind === 'rule'))
     }
-    col.blocks = blocks
+    col.blocks = tailored?.order ? orderSections(blocks, headings, hits, tailored.order) : blocks
   }
   const alive = new Set(cols.flatMap((c) => c.blocks.map((b) => b.id)))
   doc.graphics = doc.graphics.filter((g) => g.anchor < 0 || alive.has(g.anchor))
   return { doc, unplaced }
+}
+
+/** Which part of the CV a fact key belongs to; null for the parts that never move (name, summary, contact). */
+function sectionOfKey(key: string): CvSectionKey | null {
+  if (key.startsWith('skills.')) return 'skills'
+  if (key.startsWith('languages.')) return 'languages'
+  const id = entryOf(key)
+  if (/^ed\d+$/.test(id)) return 'education'
+  if (/^e\d+$/.test(id)) return 'experience'
+  if (/^c\d+$/.test(id)) return 'certificates'
+  if (/^p\d+$/.test(id)) return 'projects'
+  if (/^o\d+$/.test(id)) return 'other'
+  return null
+}
+
+/**
+ * The column's sections in the tailored order. A section runs from its heading to the next
+ * one; what it holds says which part of the CV it is. Sections that hold something fixed
+ * (the summary) or nothing known stay where they are, and only neighbouring sections swap.
+ */
+function orderSections(
+  blocks: CloneBlock[],
+  headings: Set<CloneRow>,
+  hits: Map<string, Hit>,
+  order: readonly string[]
+): CloneBlock[] {
+  const starts: number[] = []
+  blocks.forEach((b, i) => {
+    if (b.kind !== 'row' || !headings.has(b)) return
+    // A rule drawn just above a heading belongs to that heading.
+    const prev = blocks[i - 1]
+    const before = blocks[i - 2]
+    starts.push(prev?.kind === 'rule' && i >= 2 && !(before?.kind === 'row' && headings.has(before)) ? i - 1 : i)
+  })
+  if (starts.length < 2) return blocks
+  const keysOf = new Map<CloneRow, Array<CvSectionKey | null>>()
+  for (const [key, h] of hits) keysOf.set(h.row, [...(keysOf.get(h.row) ?? []), sectionOfKey(key)])
+  const spans = starts.map((from, i) => {
+    const part = blocks.slice(from, starts[i + 1] ?? blocks.length)
+    const found = part.flatMap((b) => (b.kind === 'row' ? (keysOf.get(b) ?? []) : []))
+    const known = found.filter((k): k is CvSectionKey => !!k)
+    const key = found.length && known.length === found.length ? known[0]! : null
+    return { part, key: key && known.every((k) => k === key) ? key : null }
+  })
+  const rank = (k: CvSectionKey): number => {
+    const i = sectionOrder(order).indexOf(k)
+    return i < 0 ? Infinity : i
+  }
+  const out = blocks.slice(0, starts[0])
+  for (let i = 0; i < spans.length; ) {
+    if (!spans[i]!.key) {
+      out.push(...spans[i++]!.part)
+      continue
+    }
+    let j = i
+    while (j < spans.length && spans[j]!.key) j++
+    const run = spans.slice(i, j)
+    const gaps = run.map((s) => s.part[0]!.gap)
+    const sorted = [...run].sort((a, b) => rank(a.key!) - rank(b.key!))
+    sorted.forEach((s, k) => {
+      s.part[0]!.gap = gaps[k]!
+      out.push(...s.part)
+    })
+    i = j
+  }
+  return out
 }
 
 /** How well the master CV and the design fit: long passages of the design that no fact covers. */

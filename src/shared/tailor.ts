@@ -40,7 +40,19 @@ export interface TSection {
   lines: TItem[]
 }
 
+/** Sections that can move (the summary always comes first). */
+export const CV_SECTION_KEYS = ['experience', 'education', 'skills', 'languages', 'certificates', 'projects', 'other'] as const
+export type CvSectionKey = (typeof CV_SECTION_KEYS)[number]
+
+/** A job requirement and the master CV facts that show it. */
+export interface TailorMatch {
+  requirement: string
+  sources: string[]
+}
+
 export interface TailoredCv {
+  /** Section order after the summary, most relevant first; missing = the template's own order. */
+  order?: CvSectionKey[]
   headline: TItem
   summary: TItem
   experience: TRole[]
@@ -93,6 +105,8 @@ export interface CvTailorState {
   edits: Record<string, string>
   /** Job requirements the master CV doesn't show, so they stay out. */
   missing: string[]
+  /** Job requirements the CV shows, with the facts that show them. */
+  matched: TailorMatch[]
   warnings: FactWarning[]
   /** Warning ids the user chose to keep. */
   dismissed: string[]
@@ -110,6 +124,7 @@ export const EMPTY_TAILOR: Omit<CvTailorState, 'language'> = {
   rejected: [],
   edits: {},
   missing: [],
+  matched: [],
   warnings: [],
   dismissed: [],
   labels: {},
@@ -198,6 +213,41 @@ const masterOrder = <T extends { id: string }>(list: T[], master: Array<{ id: st
   return [...list].sort((a, b) => (pos.get(a.id) ?? 999) - (pos.get(b.id) ?? 999))
 }
 
+/** A full section order: the chosen ones first, then the rest in the template's order. */
+export function sectionOrder(chosen: readonly string[] | undefined): CvSectionKey[] {
+  const first = (chosen ?? []).filter((k): k is CvSectionKey => (CV_SECTION_KEYS as readonly string[]).includes(k))
+  return [...new Set([...first, ...CV_SECTION_KEYS])]
+}
+
+/**
+ * How far a tailored CV moved from the master CV, to catch "tailoring" that only swapped a
+ * few words: the share of the master summary's words still in the new one, and the share of
+ * bullets whose words changed noticeably.
+ */
+export function tailorDepth(master: MasterCv, cv: TailoredCv): { summaryKept: number; bulletsChanged: number } {
+  const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  const overlap = (a: string, b: string): number => {
+    const wa = words(a)
+    if (!wa.length) return 0
+    const wb = new Set(words(b))
+    return wa.filter((w) => wb.has(w)).length / wa.length
+  }
+  const summaryKept = master.summary.trim() ? overlap(cv.summary.text, master.summary) : 0
+  const facts = cvFacts(master)
+  let total = 0
+  let changed = 0
+  for (const role of cv.experience) {
+    for (const b of role.bullets) {
+      const old = b.sources.filter((k) => k in facts).map((k) => facts[k]).join(' ')
+      if (!old) continue
+      total++
+      // Dropping a "Methods:" label or a hyphen is not a change; a reworded, re-aimed line is.
+      if (overlap(b.text, old) < 0.8 || overlap(old, b.text) < 0.8) changed++
+    }
+  }
+  return { summaryKept, bulletsChanged: total ? changed / total : 1 }
+}
+
 // --- what changed ---------------------------------------------------------------------
 
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase()
@@ -231,6 +281,14 @@ export function diffCv(master: MasterCv, cv: TailoredCv, sameLanguage: boolean):
       sources: cv.summary.sources,
       revertible: sameLanguage && !!master.summary
     })
+  }
+
+  // Sections in a new order.
+  if (cv.order?.length) {
+    const full = sectionOrder(cv.order)
+    if (full.join() !== CV_SECTION_KEYS.join()) {
+      change({ id: 'order:sections', kind: 'reordered', target: 'section', old: '', new: full.join(' · '), sources: [], revertible: true })
+    }
   }
 
   // Skills that moved up.
@@ -373,6 +431,7 @@ export function applyChoices(
   const off = new Set(rejected.filter((id) => changes.some((c) => c.id === id && c.revertible)))
   const byId = new Map(changes.map((c) => [c.id, c]))
 
+  if (off.has('order:sections')) delete cv.order
   if (off.has('headline')) cv.headline = masterItem('headline', master.headline)
   if (off.has('summary')) cv.summary = masterItem('summary', master.summary)
 
