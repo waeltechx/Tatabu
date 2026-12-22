@@ -3,7 +3,7 @@ import { cleanCv, cvFacts } from '@shared/cv'
 import { atsCvDoc } from '@shared/docs/cv'
 import { applyChoices, checkableItems, cvLabels, describeSource, diffCv, localEnd, resolveCv, tailorDepth } from '@shared/tailor'
 import { verifyItems } from '@shared/verify'
-import { buildTailored, TailorOutput, tailorSystem, tailorUser } from '../src/main/ai/tasks/tailor'
+import { buildTailored, HEADLINE_MAX, shortHeadline, TailorOutput, tailorSystem, tailorUser } from '../src/main/ai/tasks/tailor'
 import { EMPTY_JOB } from '@shared/applications'
 
 // All names below are invented.
@@ -209,6 +209,22 @@ describe('the page', () => {
     expect(atsCvDoc({ cv: page, labels: cvLabels('en'), lang: 'en', dir: 'ltr' }).body).not.toContain('<script>')
     expect(describeSource(MASTER, 'e1.b0')).toBe('Senior Data Analyst · Brightwave Retail GmbH')
     expect(describeSource(MASTER, 'skills.2')).toBe('skills')
+  })
+})
+
+describe('the headline', () => {
+  it('keeps to one line by dropping its last parts, never by cutting a word', () => {
+    const long = 'Civil Engineer · M.Sc. Civil Engineering, Hydraulic Engineering · Water Resources and Rivers · Spillways and Weirs'
+    expect(shortHeadline(long)).toBe('Civil Engineer · M.Sc. Civil Engineering, Hydraulic Engineering')
+    expect(shortHeadline(long).length).toBeLessThanOrEqual(HEADLINE_MAX)
+    expect(shortHeadline('Data Analyst | SQL')).toBe('Data Analyst | SQL')
+    // One long part can't be shortened without changing what it says: the page wraps it instead.
+    const single = 'Research Associate for Accessible Web Applications, Data Visualisation and Digital Services'
+    expect(shortHeadline(single)).toBe(single)
+  })
+
+  it('has its limit in the prompt', () => {
+    expect(tailorSystem('en', 'English')).toContain(`at most ${HEADLINE_MAX} characters`)
   })
 })
 

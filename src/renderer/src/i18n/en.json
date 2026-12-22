@@ -842,7 +842,8 @@
     "suggested": "Suggested",
     "undone": "All changes undone.",
     "retailored": "Your CV was tailored again.",
-    "retailor": "Tailor it again"
+    "retailor": "Tailor it again",
+    "overlap": "This text overlaps something on the page. Make it shorter:"
   },
   "teach": {
     "st1": "Upload PDF",

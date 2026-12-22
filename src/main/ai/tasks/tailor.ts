@@ -9,6 +9,16 @@ import { cvFacts, type MasterCv } from '@shared/cv'
 import type { CvSectionKey, TailoredCv, TailorMatch, TItem, CvLabels } from '@shared/tailor'
 import { languageLabel } from './letter'
 
+/** What fits on one line beside a photo in most designs. */
+export const HEADLINE_MAX = 85
+
+/** A headline that ran too long loses its last parts, which are the least important ones. */
+export function shortHeadline(text: string, max = HEADLINE_MAX): string {
+  const parts = text.split(/\s+[·•|]\s+/).filter(Boolean)
+  while (parts.length > 1 && parts.join(' · ').length > max) parts.pop()
+  return text.length <= max ? text : parts.join(' · ')
+}
+
 export const TAILOR_SYSTEM = `You tailor a candidate's CV to one specific job. You return the CV the candidate should send for THIS job, built ONLY from the facts in their master CV.
 
 A tailored CV is not the master CV with small edits. A recruiter who reads only the headline, the summary and the first bullet of each role must see at once that this candidate fits THIS job. Light synonym swaps are a failure.
@@ -19,7 +29,7 @@ A tailored CV is not the master CV with small edits. A recruiter who reads only 
 - \`angle\`: one sentence on how to position this candidate for this job (which strengths lead).
 
 # STEP 2: WRITE THE CV FOR THIS JOB
-- HEADLINE: aim it at this job. The candidate's real title or degree, then the 2-3 areas of this job the facts really show, in the job's words. Never take the job's title as the candidate's own title unless a fact gives it.
+- HEADLINE: aim it at this job. The candidate's real title or degree, then the 2-3 areas of this job the facts really show, in the job's words. Never take the job's title as the candidate's own title unless a fact gives it. It is ONE line: at most ${HEADLINE_MAX} characters in total, parts separated by " · ", the most important first. Name each thing once.
 - SUMMARY: write it NEW from the facts; do not reuse the master summary's sentences. 3-4 sentences:
   1. Who the candidate is, framed for this role (field, level or degree, and the role's main domain where the facts support it).
   2-3. The 2-3 top requirements that have evidence, named in the job's own wording, each with concrete proof from the facts (method, tool, setting or result).
@@ -198,6 +208,7 @@ export function buildTailored(
         .map((t) => ({ source: clip(t.source, 300), target: clip(t.target, 300) }))
     }
   }
+  const headline = (h: TItem): TItem => ({ ...h, text: shortHeadline(h.text) })
   const seen = new Set<string>()
   const known = <T extends { id: string }>(list: T[], pool: Array<{ id: string }>): T[] =>
     list.filter((r) => {
@@ -208,7 +219,7 @@ export function buildTailored(
     })
 
   const cv: TailoredCv = {
-    headline: it('h', out.headline),
+    headline: headline(it('h', out.headline)),
     summary: it('s', out.summary),
     experience: known(out.experience, master.experience).map((r) => ({
       id: r.id.trim(),

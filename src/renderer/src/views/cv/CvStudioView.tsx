@@ -36,6 +36,7 @@ import type { DocLanguage } from '@shared/settings'
 import { errorCode, invoke, useAiErrorToast, useErrorToast, useLanguages, useSettings } from '@/lib/api'
 import { appKeys, useFiles } from '@/lib/apps'
 import { docKeys, useProfile } from '@/lib/docs'
+import type { LayoutProblem } from '@/lib/layoutCheck'
 import { onCtrlEnter, shortcutLabel, useSaveShortcut } from '@/lib/shortcuts'
 import { useUndoToast } from '@/lib/undo'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -267,6 +268,8 @@ export function CvStudioView() {
   const [highlight, setHighlight] = useState<string | null>(null)
   /** The change the pointer is on. */
   const [pointed, setPointed] = useState<string | null>(null)
+  /** Text that still overlaps something on the page after it was fitted. */
+  const [problems, setProblems] = useState<LayoutProblem[]>([])
   const [lastFile, setLastFile] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   /** Loading the saved draft failed: shown in place of the preview with a Retry, never an endless spinner. */
@@ -926,8 +929,24 @@ export function CvStudioView() {
               {t('cvStudio.unplaced', { count: unplaced.length })}
             </p>
           )}
+          {problems.length > 0 && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 border-b-[1.5px] border-soft bg-pink px-3 py-1.5 text-[12px] text-paper-ink"
+            >
+              <TriangleAlert size={14} className="shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1">
+                {t('cvStudio.overlap')} <b dir="auto">{problems[0]!.text.slice(0, 60)}</b>
+              </span>
+              {shown && (
+                <Button size="sm" variant="paper" onClick={() => setTab('edit')}>
+                  {t('cvStudio.tabs.edit')}
+                </Button>
+              )}
+            </div>
+          )}
           <div className="min-h-[200px] flex-1 overflow-auto bg-white">
-            {doc && <DocPreview doc={doc} paper={settings?.paper} highlight={pointedText ?? highlight} />}
+            {doc && <DocPreview doc={doc} paper={settings?.paper} highlight={pointedText ?? highlight} onProblems={setProblems} />}
           </div>
           <div className="border-t-[1.5px] border-soft px-3 py-2">
             {!shown && master && <p className="mb-1.5 text-[12px] text-muted">{t('cvStudio.previewHint')}</p>}

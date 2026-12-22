@@ -8,7 +8,7 @@ import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf
 import { activityBuckets } from '@shared/activity'
 import { applyCv, bindableFacts, bindFacts, cloneCvDoc, looseText } from '@shared/clone/bind'
 import { baselineOffset, buildClone, cellText, cloneBlocks, parseFontName, type CloneDoc, type CloneRow } from '@shared/clone/build'
-import { cloneHtml } from '@shared/clone/render'
+import { cloneHtml, photoLimits } from '@shared/clone/render'
 import { cleanCv } from '@shared/cv'
 import { cleanRawPages } from '@shared/pdf/clean'
 import { extractPage, type PdfPageLike, type RawPage } from '@shared/pdf/extract'
@@ -377,6 +377,28 @@ describe('same design, different words', () => {
     // Without an order the design keeps its own.
     const kept = textOf(applyCv(layout, MASTER, { ...tailored, order: undefined }).doc)
     expect(kept.indexOf('SKILLS')).toBeLessThan(kept.indexOf('VOLUNTEERING'))
+  })
+
+  it('keeps the lines beside a photo clear of it, and only those', () => {
+    const rows = rowsOf(layout)
+    const name = rows[0]!
+    const summary = rows.find((r) => cellText(r.cells[0]!) === 'SUMMARY')!
+    const photo = { anchor: name.id, x: 460, dy: 0, w: 80, h: 60, img: 'data:image/png;base64,AAAA' }
+    const limits = photoLimits({ ...layout, graphics: [photo] })
+    expect(limits.get(name.id)).toBeCloseTo(460 - name.x - 8)
+    expect(limits.has(summary.id)).toBe(false)
+    const html = cloneHtml({ ...layout, graphics: [photo] }, { title: 'CV', lang: 'en', dir: 'ltr' })
+    const width = (id: number): number => Number(new RegExp(`data-b="${id}" style="[^"]*?;width:([\\d.]+)pt`).exec(html.body)?.[1])
+    expect(width(name.id)).toBeCloseTo(460 - name.x - 8, 2)
+    expect(width(summary.id)).toBeCloseTo(summary.w, 2)
+    // A picture behind the whole page, a small icon and a photo left of the text change nothing.
+    for (const g of [
+      { ...photo, x: 0, w: 595, h: 842 },
+      { ...photo, w: 12, h: 12 },
+      { ...photo, x: 0, w: name.x - 5 }
+    ]) {
+      expect(photoLimits({ ...layout, graphics: [g] }).size).toBe(0)
+    }
   })
 
   it('prints the tailored CV in the design and translates known headings', () => {

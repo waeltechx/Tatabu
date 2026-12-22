@@ -460,7 +460,7 @@ export function ApplicationsView() {
             // Fixed-height placeholders, so the list doesn't jump in.
             <ul className="flex flex-col gap-1.5" aria-busy="true" aria-label={t('common.loading')}>
               {[0, 1, 2, 3, 4].map((n) => (
-                <li key={n} className="h-[52px] animate-pulse rounded-card border-ui border-soft bg-field" />
+                <li key={n} className="h-[68px] animate-pulse rounded-card border-ui border-soft bg-field" />
               ))}
             </ul>
           ) : isError ? (
@@ -485,25 +485,25 @@ export function ApplicationsView() {
                     }
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-baseline gap-1 text-[13px] leading-snug">
-                        <b className="max-w-[70%] shrink-0 truncate font-semibold" dir="auto">
+                      <div className="flex text-[13px] leading-snug" title={a.company}>
+                        <b className="truncate font-semibold" dir="auto">
                           {a.company || t('apps.noCompany')}
                         </b>
-                        {a.jobTitle && (
-                          <span className="min-w-0 truncate text-[12.5px] text-muted" dir="auto">
-                            · {a.jobTitle}
-                          </span>
-                        )}
+                      </div>
+                      <div className="flex text-[12px] leading-snug text-muted" title={a.jobTitle}>
+                        <span className="truncate" dir="auto">
+                          {a.jobTitle || t('apps.noTitle')}
+                        </span>
                       </div>
                       <div className="mt-0.5 truncate text-[11px] text-muted">
                         <span className="font-mono" dir="ltr">
                           #{String(a.number).padStart(3, '0')}
                         </span>
                         {a.location && (
-                          <span dir="auto">
+                          <>
                             {' · '}
-                            {a.location}
-                          </span>
+                            <bdi>{a.location}</bdi>
+                          </>
                         )}
                       </div>
                     </div>

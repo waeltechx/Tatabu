@@ -60,7 +60,35 @@ function graphicHtml(g: CloneGraphic, left: number, top: number, fixed = false, 
   return `<svg class="g${fixed ? ' fx' : ''}" style="${pos}" viewBox="0 0 ${n(g.w)} ${n(g.h)}" preserveAspectRatio="none">${paths}</svg>`
 }
 
-function rowHtml(row: CloneRow, colX: number, extra: string, after: string): string {
+/** Space kept between a line and the photo beside it, in points. */
+const PHOTO_GAP = 8
+
+/**
+ * How wide the lines beside a photo may be. The design's own words ended before the photo, so
+ * nothing in it says where to stop; without this a longer line would run on underneath it.
+ */
+export function photoLimits(doc: CloneDoc): Map<number, number> {
+  const blocks = doc.sections.flatMap((s) => s.cols.flatMap((c) => c.blocks))
+  const limits = new Map<number, number>()
+  for (const g of doc.graphics) {
+    // Small icons sit inside a line, and a picture as wide as the page lies behind the text on purpose.
+    if (!g.img || Math.min(g.w, g.h) < 28 || g.w > doc.page.w * 0.6) continue
+    const anchor = blocks.find((b) => b.id === g.anchor)
+    if (!anchor) continue
+    const top = anchor.top + g.dy
+    for (const row of blocks) {
+      if (row.kind !== 'row' || row.page !== anchor.page) continue
+      if (row.top + row.h <= top || row.top >= top + g.h) continue
+      if (row.x >= g.x || row.x + row.w <= g.x) continue
+      const free = g.x - row.x - PHOTO_GAP
+      if (free < Math.max(60, row.w * 0.3)) continue
+      limits.set(row.id, Math.min(limits.get(row.id) ?? Infinity, free))
+    }
+  }
+  return limits
+}
+
+function rowHtml(row: CloneRow, colX: number, extra: string, after: string, limit = Infinity): string {
   const cells = row.cells
   const single = cells.length === 1
   const cols = cells
@@ -84,7 +112,7 @@ function rowHtml(row: CloneRow, colX: number, extra: string, after: string): str
   // A long paragraph may run over a page end; everything else stays whole.
   const whole = !(single && cells[0]!.lines >= 5)
   const style =
-    `margin-top:${n(row.gap)}pt;margin-inline-start:${n(row.x - colX)}pt;width:${n(row.w)}pt;` +
+    `margin-top:${n(row.gap)}pt;margin-inline-start:${n(row.x - colX)}pt;width:${n(Math.min(row.w, limit))}pt;` +
     (single ? '' : `grid-template-columns:${cols};`) +
     after
   return `<div class="${single ? 'r r1' : 'r'}${whole ? ' w' : ''}" data-b="${row.id}" style="${style}">${extra}${inner}</div>`
@@ -104,6 +132,7 @@ export function cloneHtml(doc: CloneDoc, opts: CloneRenderOptions): DocHtml {
     byAnchor.set(g.anchor, list)
   }
 
+  const limits = photoLimits(doc)
   const blockHtml = (blk: CloneBlock, colX: number, next: CloneBlock | undefined): string => {
     const extra = (byAnchor.get(blk.id) ?? []).map((g) => graphicHtml(g, g.x - blk.x, g.dy)).join('')
     if (blk.kind === 'rule') {
@@ -113,7 +142,7 @@ export function cloneHtml(doc: CloneDoc, opts: CloneRenderOptions): DocHtml {
       )
     }
     // A line with a rule under it is a heading: it stays with what follows.
-    return rowHtml(blk, colX, extra, next?.kind === 'rule' ? 'break-after:avoid;' : '')
+    return rowHtml(blk, colX, extra, next?.kind === 'rule' ? 'break-after:avoid;' : '', limits.get(blk.id))
   }
 
   const colHtml = (blocks: CloneBlock[], colX: number): string => {

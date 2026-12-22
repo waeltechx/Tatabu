@@ -128,6 +128,17 @@ function Deadline({ iso }: { iso: string }) {
   )
 }
 
+/** One line of text, cut with "…" where its column ends. It starts at the column's edge in either writing direction. */
+function Cut({ children }: { children: string }) {
+  return (
+    <span className="block text-start">
+      <span className="inline-block max-w-full truncate align-bottom" dir="auto">
+        {children}
+      </span>
+    </span>
+  )
+}
+
 function ApplicationsTable({ apps }: { apps: Application[] }) {
   const { t } = useTranslation()
   const { prefs } = usePrefs()
@@ -178,10 +189,19 @@ function ApplicationsTable({ apps }: { apps: Application[] }) {
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[12.5px]">
+        {/* Fixed columns: a long name is cut at the end of its own column and never runs into the next one. */}
+        <table className="w-full min-w-[760px] table-fixed border-collapse text-[12.5px]">
+          <colgroup>
+            <col className="w-14" />
+            <col />
+            <col className="w-[20%]" />
+            <col className="w-[144px]" />
+            <col className="w-[124px]" />
+            <col className="w-[128px]" />
+          </colgroup>
           <thead>
             <tr className="label-mono text-start">
-              <th className="w-12 px-3 py-1.5 text-start font-normal">#</th>
+              <th className="px-3 py-1.5 text-start font-normal">#</th>
               <th className="px-2 py-1.5 text-start font-normal">{t('dash.colRole')}</th>
               <th className="px-2 py-1.5 text-start font-normal">{t('apps.location')}</th>
               <th className="px-2 py-1.5 text-start font-normal">{t('apps.status')}</th>
@@ -199,26 +219,22 @@ function ApplicationsTable({ apps }: { apps: Application[] }) {
                 <td className="px-3 py-1 font-mono text-[11.5px] text-muted tabular-nums" dir="ltr">
                   {String(a.number).padStart(3, '0')}
                 </td>
-                {/* Company and role on one line: the row stays one line tall. */}
-                <td className="max-w-0 px-2 py-1">
-                  <div className="flex min-w-0 items-baseline gap-1.5">
-                    <Link
-                      to={`/applications/${a.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="shrink-0 truncate font-semibold text-ink no-underline"
-                      dir="auto"
-                    >
-                      {a.company || t('apps.noCompany')}
-                    </Link>
-                    {a.jobTitle && (
-                      <span className="min-w-0 truncate text-muted" dir="auto" title={a.jobTitle}>
-                        · {a.jobTitle}
-                      </span>
-                    )}
+                {/* Company over role, one line each, so every row looks the same whatever the length. */}
+                <td className="px-2 py-1.5">
+                  <Link
+                    to={`/applications/${a.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    title={a.company}
+                    className="block leading-snug font-semibold text-ink no-underline"
+                  >
+                    <Cut>{a.company || t('apps.noCompany')}</Cut>
+                  </Link>
+                  <div className="text-[11.5px] leading-snug text-muted" title={a.jobTitle}>
+                    <Cut>{a.jobTitle || t('apps.noTitle')}</Cut>
                   </div>
                 </td>
-                <td className="px-2 py-1 whitespace-nowrap text-muted" dir="auto">
-                  {a.location || '—'}
+                <td className="px-2 py-1 text-muted" title={a.location}>
+                  <Cut>{a.location || '—'}</Cut>
                 </td>
                 <td className="px-2 py-1">
                   <StatusSelect value={a.status} onChange={(s) => update.mutate({ id: a.id, patch: { status: s } })} />

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/cn'
 import type { DocHtml } from '@shared/docs/common'
+import { fitLayout, type LayoutProblem } from '@/lib/layoutCheck'
 
 const MM = 96 / 25.4
 const PAPER = { A4: { w: 210, h: 297 }, Letter: { w: 215.9, h: 279.4 } }
@@ -20,19 +21,26 @@ export function DocPreview({
   doc,
   paper = 'A4',
   className,
-  highlight
+  highlight,
+  onProblems
 }: {
   doc: DocHtml
   paper?: 'A4' | 'Letter'
   className?: string
   /** Text to highlight and scroll to ("Show me"). */
   highlight?: string | null
+  /** Told what still overlaps on the page after it was fitted; an empty list when all is well. */
+  onProblems?: (problems: LayoutProblem[]) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0.5)
   // The document's real height, so a second page shows instead of being cut off.
   const [contentH, setContentH] = useState(0)
+  const tell = useRef(onProblems)
+  useEffect(() => {
+    tell.current = onProblems
+  })
   const size = PAPER[paper]
 
   useLayoutEffect(() => {
@@ -65,7 +73,20 @@ export function DocPreview({
       /* After the document's own rules, which reset body padding. */
       .page { background: #fff; color: #1d2433; width: ${size.w}mm; min-height: ${size.h}mm; padding: ${pageMargin(doc.css)}; box-sizing: border-box; }
     </style><div class="page" dir="${doc.dir}" lang="${doc.lang}">${doc.body}</div>`
-    setContentH(el.offsetHeight)
+    const page = root.querySelector<HTMLElement>('.page')
+    let alive = true
+    const fit = (): void => {
+      if (!alive || !page) return
+      tell.current?.(fitLayout(page))
+      setContentH(el.offsetHeight)
+    }
+    fit()
+    // Letters change width when the document's fonts and photo arrive: measure once more then.
+    const images = [...root.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined))
+    void Promise.all([document.fonts.ready, ...images]).then(fit)
+    return () => {
+      alive = false
+    }
   }, [doc, size.w, size.h])
 
   // Marking is separate from drawing the page, so moving over a list of changes doesn't redraw it.

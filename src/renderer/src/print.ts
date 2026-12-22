@@ -13,6 +13,7 @@ import '@fontsource/ibm-plex-sans-arabic/600.css'
 import '@fontsource/ibm-plex-sans-arabic/700.css'
 import '@fontsource/noto-sans-arabic/700.css'
 import './docFonts'
+import { fitLayout } from './lib/layoutCheck'
 
 interface PrintDoc {
   title: string
@@ -36,6 +37,8 @@ async function render(doc: PrintDoc): Promise<boolean> {
   void document.body.offsetHeight
   await document.fonts.ready
   await Promise.all([...document.images].map((img) => (img.complete ? Promise.resolve() : img.decode().catch(() => undefined))))
+  // The last look before printing: the same check the preview runs.
+  fitLayout(document.body)
   return true
 }
 
